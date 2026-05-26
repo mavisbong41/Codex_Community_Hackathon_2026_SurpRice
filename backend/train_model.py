@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import math
+import random
+import sys
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from backend.app.db import connect, init_db
+from backend.app.ml import FEATURE_NAMES, MODEL_DIR, MODEL_PATH, MODEL_VERSION, TYPE_CODE, build_features
+
+DATA_DIR = ROOT / "backend" / "data"
+CMAPSS_ZIP = DATA_DIR / "CMAPSSData.zip"
+DATASET_NAME = "NASA CMAPSS FD001 benchmark if available; generated noisy SME benchmark fallback"
+RANDOM_SEED = 17
+
+PROFILES = {
+    "husker": {"temp": 44.0, "vibration": 0.85, "load": 76.0, "energy": 11.2, "base_rul": 280},
+    "milling": {"temp": 42.0, "vibration": 0.72, "load": 74.0, "energy": 12.6, "base_rul": 300},
+    "conveyor": {"temp": 37.0, "vibration": 0.55, "load": 68.0, "energy": 7.4, "base_rul": 240},
+    "palletize": {"temp": 39.0, "vibration": 0.62, "load": 70.0, "energy": 9.8, "base_rul": 220},
+}
+
+
+def noisy(value: float, scale: float) -> float:
+    return value + random.gauss(0, scale)
+
+
+def maybe_missing(value: float, missing_rate: float = 0.035) -> float | None:
+    return None if random.random() < missing_rate else value
+
+
+def generate_window(machine_type: str, age_ratio: float, window: int = 48) -> list[dict]:
+    profile = PROFILES[machine_type]
+    rows: list[dict] = []
+    degradation = max(0.0, age_ratio - 0.25) / 0.75
+    nonlinear = degradation**1.7
+
+    for i in range(window):
+        local = i / max(window - 1, 1)
+        wave = math.sin(i / 5.5) * 0.45
+        anomaly = int(degradation > 0.62 and random.random() < 0.08 + degradation * 0.08)
+
+        temp = noisy(profile["temp"] + wave + nonlinear * 18 + local * degradation * 4, 0.65)
+        vibration = noisy(profile["vibration"] + nonlinear * 2.2 + local * degradation * 0.7, 0.11)
+        load = noisy(profile["load"] + math.sin(i / 4.8) * 2.4 + degradation * 7, 1.25)
+        energy = noisy(profile["energy"] + nonlinear * 3.0 + local * degradation * 0.8, 0.32)
+
+        if random.random() < 0.025:
+            vibration += random.uniform(1.0, 2.8)
+        if random.random() < 0.02:
+            temp += random.uniform(7.0, 15.0)
+
+        rows.append(
+            {
+                "temp": maybe_missing(round(temp, 3)),
+                "vibration": maybe_missing(round(max(0.05, vibration), 3)),
+                "load": maybe_missing(round(max(0.0, load), 3)),
+                "energy": maybe_missing(round(max(0.0, energy), 3)),
+                "anomaly": anomaly,
+            }
+        )
+    return rows
+
+
+def _sensor_row_to_telemetry(values: list[float]) -> dict:
+    # NASA CMAPSS sensors are anonymized. These normalized channels are mapped to
+    # equivalent factory signals for the rice-mill dashboard feature pipeline.
+    temp = 38 + (values[7] - 550) * 0.055
+    vibration = 0.45 + abs(values[11] - 47) * 0.12
+    load = 62 + (values[2] - 1580) * 0.055
+    energy = 7.8 + (values[20] - 38) * 0.18
+    anomaly = int(vibration > 2.8 or temp > 65)
+    return {
+        "temp": round(temp, 3),
+        "vibration": round(max(0.05, vibration), 3),
+        "load": round(max(0, load), 3),
+        "energy": round(max(0, energy), 3),
+        "anomaly": anomaly,
+    }
+
+
+def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, str] | None:
+    if not CMAPSS_ZIP.exists():
+        return None
+
+    with zipfile.ZipFile(CMAPSS_ZIP) as zf:
+        candidates = [name for name in zf.namelist() if name.endswith("train_FD001.txt")]
+        if not candidates:
+            return None
+        raw = zf.read(candidates[0]).decode("utf-8", errors="ignore").splitlines()
+
+    by_engine: dict[int, list[tuple[int, list[float]]]] = {}
+    for line in raw:
+        parts = line.strip().split()
+        if len(parts) < 26:
+            continue
+        engine_id = int(float(parts[0]))
+        cycle = int(float(parts[1]))
+        sensors = [float(value) for value in parts[5:26]]
+        by_engine.setdefault(engine_id, []).append((cycle, sensors))
+
+    xs: list[list[float]] = []
+    ys: list[float] = []
+    machine_types = list(PROFILES)
+    for engine_id, sequence in by_engine.items():
+        sequence = sorted(sequence, key=lambda item: item[0])
+        max_cycle = sequence[-1][0]
+        machine_type = machine_types[engine_id % len(machine_types)]
+        for idx in range(window, len(sequence), 3):
+            rows = [_sensor_row_to_telemetry(sensors) for _, sensors in sequence[idx - window : idx]]
+            features = build_features(rows, machine_type)
+            rul = max(12.0, float(max_cycle - sequence[idx - 1][0]))
+            xs.append([float(features[name]) for name in FEATURE_NAMES])
+            ys.append(rul)
+
+    if len(xs) < 100:
+        return None
+    return (
+        np.asarray(xs, dtype=float),
+        np.asarray(ys, dtype=float),
+        "NASA CMAPSS FD001 turbofan degradation benchmark mapped to SME machine telemetry features",
+    )
+
+
+def make_generated_dataset(samples_per_type: int = 620) -> tuple[np.ndarray, np.ndarray, str]:
+    random.seed(RANDOM_SEED)
+    np.random.seed(RANDOM_SEED)
+    xs = []
+    ys = []
+    for machine_type, profile in PROFILES.items():
+        for _ in range(samples_per_type):
+            age_ratio = random.random()
+            rows = generate_window(machine_type, age_ratio)
+            features = build_features(rows, machine_type)
+            true_rul = profile["base_rul"] * max(0.04, 1 - age_ratio)
+            true_rul -= max(0, features["recent_anomalies"] - 1) * 7
+            true_rul -= max(0, features["vibration_slope"]) * 18
+            true_rul += random.gauss(0, 8)
+            xs.append([float(features[name]) for name in FEATURE_NAMES])
+            ys.append(max(12.0, true_rul))
+    return (
+        np.asarray(xs, dtype=float),
+        np.asarray(ys, dtype=float),
+        "Generated noisy SME rice machinery degradation benchmark with missing values and outlier spikes",
+    )
+
+
+def train() -> dict:
+    try:
+        import joblib
+        from sklearn.ensemble import GradientBoostingRegressor
+        from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+        from sklearn.model_selection import train_test_split
+    except ImportError as exc:
+        raise SystemExit(
+            "Training requires scikit-learn and joblib. Run: py -m pip install -r backend\\requirements.txt"
+        ) from exc
+
+    dataset = make_cmapss_dataset() or make_generated_dataset()
+    x, y, dataset_name = dataset
+    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=0.22, random_state=RANDOM_SEED)
+    model = GradientBoostingRegressor(
+        n_estimators=260,
+        learning_rate=0.045,
+        max_depth=3,
+        random_state=RANDOM_SEED,
+        loss="squared_error",
+    )
+    model.fit(x_train, y_train)
+    preds = model.predict(x_test)
+    metrics = {
+        "maeHours": float(mean_absolute_error(y_test, preds)),
+        "rmseHours": float(mean_squared_error(y_test, preds) ** 0.5),
+        "r2": float(r2_score(y_test, preds)),
+    }
+    artifact = {
+        "version": MODEL_VERSION,
+        "model": model,
+        "featureNames": FEATURE_NAMES,
+        "featureImportances": model.feature_importances_.tolist(),
+        "featureMeans": {name: float(x[:, i].mean()) for i, name in enumerate(FEATURE_NAMES)},
+        "metrics": metrics,
+        "dataset": dataset_name,
+        "trainedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "typeCode": TYPE_CODE,
+    }
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    joblib.dump(artifact, MODEL_PATH)
+
+    init_db()
+    with connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO model_runs(ts, model_name, dataset, mae_hours, rmse_hours, r2, notes)
+            VALUES(?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                artifact["trainedAt"],
+                "GradientBoostingRegressor",
+                dataset_name,
+                metrics["maeHours"],
+                metrics["rmseHours"],
+                metrics["r2"],
+                f"Trained on {dataset_name}. Noise handling is applied before feature extraction.",
+            ),
+        )
+    return artifact
+
+
+def main() -> None:
+    artifact = train()
+    metrics = artifact["metrics"]
+    print(
+        "Trained "
+        f"{artifact['version']} -> {MODEL_PATH} "
+        f"(MAE {metrics['maeHours']:.1f}h, RMSE {metrics['rmseHours']:.1f}h, R2 {metrics['r2']:.2f})"
+    )
+
+
+if __name__ == "__main__":
+    main()
