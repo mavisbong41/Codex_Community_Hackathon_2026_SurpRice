@@ -628,7 +628,7 @@ export default function DashboardShell({ mId }) {
 
   const minuteRows = useMemo(
     () => apiDashboard?.telemetry || [],
-    [apiDashboard, mId]
+    [apiDashboard]
   );
   const stats = useMemo(() => getMinuteStats(minuteRows), [minuteRows]);
 

@@ -82,18 +82,18 @@ SMEs lack an intelligent system that can **predict machine failures early, visua
 ---
 
 ## Introduction :mega:
-**SurpRice** is a full-stack Factory Intelligence & Predictive Maintenance Platform that helps SMEs understand and run their production lines. The current build combines a React dashboard, SQLite telemetry database, FastAPI backend, trained RUL regression model, lightweight local 3D factory twin, and parameterized planning simulators.
+**SurpRice** is a full-stack Factory Intelligence & Predictive Maintenance Platform that helps SMEs understand and run their production lines. The current build combines a React dashboard, SQLite telemetry database, FastAPI backend, live sensor-stream simulator, trained RUL regression model, lightweight local 3D factory twin, and parameterized planning simulators.
 
 Our mission is to eliminate the “black box” of machine health and turn operations into a strategic advantage. The app demonstrates the operator workflow end to end: ingest telemetry, run model-backed RUL inference, locate anomalies visually, schedule maintenance, and simulate future scenarios such as adding a new machine or handling demand spikes.
 
-> Prototype scope: the local database is seeded with noisy CMAPSS-style SME machinery telemetry for hackathon review. Live IoT ingestion and real factory calibration are future deployment work, but the repository now includes the backend API, model training script, persisted model artifact, and inference path.
+> Dataset scope: the training script supports NASA CMAPSS FD001 from `backend/data/CMAPSSData.zip`; when that official zip is unavailable locally, it clearly falls back to a generated noisy SME degradation benchmark. The app also includes a live sensor-stream simulator that continuously inserts telemetry into SQLite and refreshes RUL predictions.
 
 ---
 
 ## Core Features :star2:
 
-### 1. Sensor Monitoring Digital Twin Prototype 🖥️🏭
-- **Lightweight 3D Visual Mapping** – Mock sensor states are mapped onto a local CSS-based factory twin without external Spline model links.  
+### 1. Sensor Monitoring Digital Twin 🖥️🏭
+- **Lightweight 3D Visual Mapping** – Backend telemetry and machine status are mapped onto a local factory twin without external Spline model links.  
 - **Spatial Issue Identification** – Problems are shown exactly *where* they occur, not just in a table.  
 - **In‑Scene Alerts** – Critical anomalies appear as visual pulses or glowing zones inside the 3D environment.  
 - *“You don’t read the factory — you see it, live.”*
@@ -126,7 +126,7 @@ Each scenario updates the 3D twin and KPIs in real time, letting managers explor
 - *“Every decision is tested before it becomes a risk.”*
 
 ### 5. Anomaly Diagnostics Engine 🚨🔍
-- **Real‑Time Detection** – Continuously monitors sensor streams to spot deviations as they happen.
+- **Real‑Time Detection** – Continuously monitors API telemetry or the local sensor-stream simulator to spot deviations as they happen.
 - **Full Breakdown** – For every anomaly, the system tells you:
   - **When & Where** it started
   - **Which metric** is affected (temperature, vibration, load)
@@ -150,7 +150,11 @@ Each scenario updates the 3D twin and KPIs in real time, letting managers explor
 - **Machine Learning**
   - scikit-learn GradientBoostingRegressor
   - Persisted `backend/models/rul_regressor.joblib`
+  - NASA CMAPSS FD001 parser when `backend/data/CMAPSSData.zip` is present
   - Temporal feature engineering for vibration, temperature, load, energy and anomalies
+- **Sensor Stream**
+  - `backend/sensor_stream.py` inserts live telemetry packets into SQLite
+  - Each batch refreshes model-backed predictions through the repository layer
 - **3D Visualization**  
   - Local React + CSS 3D factory twin  
 - **Simulation Layer**  
@@ -163,8 +167,10 @@ Each scenario updates the 3D twin and KPIs in real time, letting managers explor
 git clone https://github.com/WONGZIQI0212/vhack2026-surpRice.git
 cd vhack2026-surpRice
 npm install
+npm run model:train
 npm run db:seed
 npm run backend
+npm run sensor:stream
 npm run dev
 ```
 
@@ -177,9 +183,10 @@ vhack2026-surpRice/
 │   ├── vite.svg
 ├── backend/
 │   ├── app/                  # FastAPI routes, database access, ML inference
-│   ├── data/                 # SQLite database
+│   ├── data/                 # SQLite database and optional CMAPSSData.zip
 │   ├── models/               # Persisted trained RUL model
 │   ├── seed.py               # Seed telemetry + predictions
+│   ├── sensor_stream.py      # Simulated live IoT stream into SQLite
 │   ├── train_model.py        # Trains GradientBoostingRegressor
 │   └── requirements.txt
 ├── src/
@@ -190,7 +197,7 @@ vhack2026-surpRice/
 │   │   ├── stage/
 │   │   └── ui/
 │   ├── context/              # AnomalyContext
-│   ├── data/                 # Local fallback data if backend is offline
+│   ├── data/                 # Legacy demo data for non-dashboard modules
 │   ├── hooks/                # useAnomalyMode, etc.
 │   ├── pages/                # Dashboard, AIAdvisor, Maintenance, ...
 │   ├── styles/               # Global styles, theme

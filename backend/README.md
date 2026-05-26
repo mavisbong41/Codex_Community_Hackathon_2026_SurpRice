@@ -12,7 +12,13 @@ py backend\seed.py
 py -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The frontend can read from `http://127.0.0.1:8000/api`. If the API is not running, the React dashboard falls back to local demo data.
+In another terminal, run the sensor stream if you want live telemetry packets instead of only seeded history:
+
+```powershell
+py backend\sensor_stream.py --interval 5
+```
+
+The frontend reads from `http://127.0.0.1:8000/api`. The dashboard now requires the backend; it does not silently replace model output with mock prediction data.
 
 ## Main Endpoints
 
@@ -28,6 +34,8 @@ The frontend can read from `http://127.0.0.1:8000/api`. If the API is not runnin
 
 ## Case Study Coverage
 
+- Data source: trains on NASA CMAPSS FD001 if `backend/data/CMAPSSData.zip` exists; otherwise the script labels the run as generated noisy SME degradation benchmark.
+- Simulated live IoT: `sensor_stream.py` writes new sensor packets into SQLite and refreshes predictions repeatedly.
 - Temporal feature engineering: rolling temp/vibration/load/energy features.
 - RUL estimation: trained `GradientBoostingRegressor` persisted at `backend/models/rul_regressor.joblib`.
 - Change-point detection: detects transition from healthy baseline to impaired state.
