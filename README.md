@@ -1,8 +1,5 @@
-# 🌾 SurpRice
-<p align="center">
-  <img src="https://github.com/WONGZIQI0212/vhack2026-surpRice/blob/main/src/assets/SurpRice_logo.svg" width="200" hspace="20">
-</p>
 
+<<<<<<< HEAD
 ## Table of Contents
 - [Case Study & Problem Statement](#case-study--problem-statement-)
 - [Problem Statement](#-problem-statement-)
@@ -290,3 +287,5 @@ To become the **default “factory intelligence” layer** for SMEs across South
       🙆🏻‍♀️Loh Su Ting
       🧏🏻‍♀️Wong Jia Hui
       💁🏻‍♀️Wong Zi Qi
+=======
+>>>>>>> 0d5530dfb408116effba56dee3a9e151df15a693
