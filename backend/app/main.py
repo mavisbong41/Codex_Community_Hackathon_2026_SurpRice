@@ -6,7 +6,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from .db import init_db
+from .firebase_db import init_firebase
+from .implementation import implementation_readiness
 from .repository import (
     compute_prediction,
     dashboard,
@@ -52,7 +53,7 @@ class MaintenanceIn(BaseModel):
 
 @app.on_event("startup")
 def startup() -> None:
-    init_db()
+    init_firebase()
 
 
 @app.get("/api/health")
@@ -63,6 +64,11 @@ def health() -> dict[str, str]:
 @app.get("/api/model")
 def model() -> dict[str, Any]:
     return latest_model_run()
+
+
+@app.get("/api/implementation")
+def implementation() -> dict[str, Any]:
+    return implementation_readiness()
 
 
 @app.get("/api/machines")

@@ -10,9 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.app.db import connect, init_db
+from backend.app.firebase_db import reset_collection, reset_subcollection
 from backend.app.ml import load_artifact
-from backend.app.repository import compute_prediction
+from backend.app.repository import compute_prediction, insert_model_run, insert_telemetry, upsert_machine
 from backend.train_model import DATASET_NAME, train
 
 random.seed(42)
@@ -73,56 +73,59 @@ def generate_row(machine_id: str, machine_type: str, minute: int, ts: datetime) 
 
 
 def main() -> None:
-    init_db()
     artifact = load_artifact() or train()
     metrics = artifact["metrics"]
     start = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(minutes=149)
-    with connect() as conn:
-        conn.execute("DELETE FROM maintenance_actions")
-        conn.execute("DELETE FROM predictions")
-        conn.execute("DELETE FROM telemetry")
-        conn.execute("DELETE FROM machines")
-        conn.execute("DELETE FROM model_runs")
+    for machine_id, *_ in MACHINES:
+        reset_subcollection("machines", machine_id, "telemetry")
+        reset_subcollection("machines", machine_id, "predictions")
+    reset_collection("maintenance_actions")
+    reset_collection("machines")
+    reset_collection("model_runs")
 
-        conn.executemany(
-            """
-            INSERT INTO machines(id, line_id, type, name, install_date, rated_speed, status)
-            VALUES(?, ?, ?, ?, '2024-01-15', ?, 'normal')
-            """,
-            MACHINES,
+    for machine_id, line_id, machine_type, name, rated_speed in MACHINES:
+        upsert_machine(
+            {
+                "id": machine_id,
+                "line_id": line_id,
+                "type": machine_type,
+                "name": name,
+                "install_date": "2024-01-15",
+                "rated_speed": rated_speed,
+                "status": "normal",
+            }
         )
+        for minute in range(150):
+            row = generate_row(machine_id, machine_type, minute, start + timedelta(minutes=minute))
+            insert_telemetry(
+                machine_id,
+                {
+                    "ts": row[1],
+                    "temp": row[2],
+                    "vibration": row[3],
+                    "load": row[4],
+                    "energy": row[5],
+                    "speed": row[6],
+                    "anomaly": bool(row[7]),
+                },
+            )
 
-        rows = []
-        for machine_id, _, machine_type, _, _ in MACHINES:
-            for minute in range(150):
-                rows.append(generate_row(machine_id, machine_type, minute, start + timedelta(minutes=minute)))
-
-        conn.executemany(
-            """
-            INSERT INTO telemetry(machine_id, ts, temp, vibration, load, energy, speed, anomaly)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            rows,
-        )
-
-        conn.execute(
-            """
-            INSERT INTO model_runs(ts, model_name, dataset, mae_hours, rmse_hours, r2, notes)
-            VALUES(?, 'GradientBoostingRegressor', ?, ?, ?, ?, 'Latest persisted training metrics used by API inference')
-            """,
-            (
-                datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                DATASET_NAME,
-                metrics["maeHours"],
-                metrics["rmseHours"],
-                metrics["r2"],
-            ),
-        )
+    insert_model_run(
+        {
+            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "model_name": "GradientBoostingRegressor",
+            "dataset": DATASET_NAME,
+            "mae_hours": metrics["maeHours"],
+            "rmse_hours": metrics["rmseHours"],
+            "r2": metrics["r2"],
+            "notes": "Latest persisted training metrics used by API inference",
+        }
+    )
 
     for machine_id, *_ in MACHINES:
         compute_prediction(machine_id)
 
-    print("Seeded backend/data/surprice.db with machines, telemetry, model-backed predictions, and training metrics.")
+    print("Seeded Firebase Firestore with machines, telemetry, model-backed predictions, and training metrics.")
 
 
 if __name__ == "__main__":

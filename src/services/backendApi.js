@@ -8,6 +8,14 @@ export async function fetchDashboard(assetId, { signal } = {}) {
   return response.json();
 }
 
+export async function fetchImplementationReadiness({ signal } = {}) {
+  const response = await fetch(`${API_BASE}/implementation`, { signal });
+  if (!response.ok) {
+    throw new Error(`Implementation API failed: ${response.status}`);
+  }
+  return response.json();
+}
+
 export async function postTelemetry(machineId, payload) {
   const response = await fetch(`${API_BASE}/machines/${machineId}/telemetry`, {
     method: "POST",

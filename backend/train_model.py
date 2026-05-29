@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.app.db import connect, init_db
 from backend.app.ml import FEATURE_NAMES, MODEL_DIR, MODEL_PATH, MODEL_VERSION, TYPE_CODE, build_features
+from backend.app.repository import insert_model_run
 
 DATA_DIR = ROOT / "backend" / "data"
 CMAPSS_ZIP = DATA_DIR / "CMAPSSData.zip"
@@ -195,23 +195,17 @@ def train() -> dict:
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     joblib.dump(artifact, MODEL_PATH)
 
-    init_db()
-    with connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO model_runs(ts, model_name, dataset, mae_hours, rmse_hours, r2, notes)
-            VALUES(?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                artifact["trainedAt"],
-                "GradientBoostingRegressor",
-                dataset_name,
-                metrics["maeHours"],
-                metrics["rmseHours"],
-                metrics["r2"],
-                f"Trained on {dataset_name}. Noise handling is applied before feature extraction.",
-            ),
-        )
+    insert_model_run(
+        {
+            "ts": artifact["trainedAt"],
+            "model_name": "GradientBoostingRegressor",
+            "dataset": dataset_name,
+            "mae_hours": metrics["maeHours"],
+            "rmse_hours": metrics["rmseHours"],
+            "r2": metrics["r2"],
+            "notes": f"Trained on {dataset_name}. Noise handling is applied before feature extraction.",
+        }
+    )
     return artifact
 
 

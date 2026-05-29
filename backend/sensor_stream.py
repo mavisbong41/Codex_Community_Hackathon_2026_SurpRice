@@ -11,7 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.app.db import init_db
 from backend.app.repository import compute_prediction, insert_telemetry
 from backend.seed import MACHINES, TYPE_PROFILE
 
@@ -48,7 +47,6 @@ def next_sensor_payload(machine_id: str, machine_type: str, tick: int) -> dict:
 
 
 def stream(interval: float, iterations: int | None) -> None:
-    init_db()
     tick = 0
     print("Starting SurpRice sensor stream. Press Ctrl+C to stop.")
     while iterations is None or tick < iterations:
@@ -62,7 +60,7 @@ def stream(interval: float, iterations: int | None) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Simulate live IoT sensor packets into SQLite and refresh RUL predictions.")
+    parser = argparse.ArgumentParser(description="Simulate live IoT sensor packets into Firebase Firestore and refresh RUL predictions.")
     parser.add_argument("--interval", type=float, default=5.0, help="Seconds between telemetry batches.")
     parser.add_argument("--iterations", type=int, default=None, help="Stop after N batches. Omit for continuous stream.")
     args = parser.parse_args()

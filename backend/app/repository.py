@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from typing import Any
 
-from .db import connect, rows_to_dicts
+from google.cloud.firestore_v1 import Query
+
+from .firebase_db import db, doc_to_dict, docs_to_dicts
 from .ml import MODEL_READINESS, MODEL_VERSION, model_status, predict
 
 
@@ -14,52 +17,74 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _machine_ref(machine_id: str):
+    return db().collection("machines").document(machine_id)
+
+
+def _time_label(value: str | None) -> str:
+    if not value:
+        return "--:--"
+    return value[11:16] if len(value) >= 16 else value[-5:]
+
+
+def _prediction_payload(result: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "rul_hours": int(result["rulHours"]),
+        "health_score": int(result["healthScore"]),
+        "state": result["state"],
+        "confidence": int(result["confidence"]),
+        "change_point": result["changePoint"],
+        "reason": result["reason"],
+        "factors_json": result["factorsJson"],
+        "model_version": result["modelVersion"],
+    }
+
+
 def get_machines() -> list[dict]:
-    with connect() as conn:
-        return rows_to_dicts(conn.execute("SELECT * FROM machines ORDER BY line_id, type"))
+    rows = docs_to_dicts(list(db().collection("machines").stream()))
+    return sorted(rows, key=lambda item: (item.get("line_id", ""), item.get("type", "")))
 
 
 def get_machine(machine_id: str) -> dict | None:
-    with connect() as conn:
-        row = conn.execute("SELECT * FROM machines WHERE id = ?", (machine_id,)).fetchone()
-        return dict(row) if row else None
+    return doc_to_dict(_machine_ref(machine_id).get())
+
+
+def upsert_machine(machine: dict[str, Any]) -> None:
+    machine_id = machine["id"]
+    payload = {key: value for key, value in machine.items() if key != "id"}
+    _machine_ref(machine_id).set(payload)
 
 
 def get_telemetry(machine_id: str, minutes: int = 60) -> list[dict]:
-    with connect() as conn:
-        rows = conn.execute(
-            """
-            SELECT ts, strftime('%H:%M', ts) AS time, temp, vibration, load, energy, speed, anomaly
-            FROM telemetry
-            WHERE machine_id = ?
-            ORDER BY ts DESC
-            LIMIT ?
-            """,
-            (machine_id, minutes),
-        ).fetchall()
-    return list(reversed(rows_to_dicts(rows)))
+    snapshots = list(
+        _machine_ref(machine_id)
+        .collection("telemetry")
+        .order_by("ts", direction=Query.DESCENDING)
+        .limit(minutes)
+        .stream()
+    )
+    rows = docs_to_dicts(snapshots)
+    rows.reverse()
+    for row in rows:
+        row["time"] = _time_label(row.get("ts"))
+        row["anomaly"] = int(bool(row.get("anomaly", False)))
+    return rows
 
 
 def insert_telemetry(machine_id: str, payload: dict) -> dict:
     ts = payload.get("ts") or utc_now()
-    with connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO telemetry(machine_id, ts, temp, vibration, load, energy, speed, anomaly)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                machine_id,
-                ts,
-                payload.get("temp"),
-                payload.get("vibration"),
-                payload.get("load"),
-                payload.get("energy"),
-                payload.get("speed"),
-                int(bool(payload.get("anomaly", False))),
-            ),
-        )
-    return {"machineId": machine_id, "ts": ts, **payload}
+    row = {
+        "machine_id": machine_id,
+        "ts": ts,
+        "temp": payload.get("temp"),
+        "vibration": payload.get("vibration"),
+        "load": payload.get("load"),
+        "energy": payload.get("energy"),
+        "speed": payload.get("speed"),
+        "anomaly": bool(payload.get("anomaly", False)),
+    }
+    _machine_ref(machine_id).collection("telemetry").document(ts.replace(":", "-")).set(row)
+    return {"machineId": machine_id, **row, "time": _time_label(ts)}
 
 
 def compute_prediction(machine_id: str) -> dict:
@@ -68,47 +93,26 @@ def compute_prediction(machine_id: str) -> dict:
         raise KeyError(machine_id)
     rows = get_telemetry(machine_id, 90)
     result = predict(machine, rows)
-    with connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO predictions(machine_id, ts, rul_hours, health_score, state, confidence,
-              change_point, reason, factors_json, model_version)
-            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                machine_id,
-                utc_now(),
-                result["rulHours"],
-                result["healthScore"],
-                result["state"],
-                result["confidence"],
-                result["changePoint"],
-                result["reason"],
-                result["factorsJson"],
-                MODEL_VERSION,
-            ),
-        )
-        conn.execute(
-            "UPDATE machines SET status = ? WHERE id = ?",
-            ("emergency" if result["state"] == "Impaired" else "warning" if result["state"] == "Watch" else "normal", machine_id),
-        )
+    ts = utc_now()
+    status = "emergency" if result["state"] == "Impaired" else "warning" if result["state"] == "Watch" else "normal"
+    _machine_ref(machine_id).collection("predictions").document(ts.replace(":", "-")).set(
+        {"machine_id": machine_id, "ts": ts, **_prediction_payload(result)}
+    )
+    _machine_ref(machine_id).update({"status": status})
     return result
 
 
 def latest_prediction(machine_id: str) -> dict:
-    with connect() as conn:
-        row = conn.execute(
-            """
-            SELECT * FROM predictions
-            WHERE machine_id = ?
-            ORDER BY ts DESC
-            LIMIT 1
-            """,
-            (machine_id,),
-        ).fetchone()
-    if not row:
+    snapshots = list(
+        _machine_ref(machine_id)
+        .collection("predictions")
+        .order_by("ts", direction=Query.DESCENDING)
+        .limit(1)
+        .stream()
+    )
+    if not snapshots:
         return compute_prediction(machine_id)
-    data = dict(row)
+    data = docs_to_dicts(snapshots)[0]
     return {
         "rulHours": data["rul_hours"],
         "healthScore": data["health_score"],
@@ -218,16 +222,14 @@ def dashboard(asset_id: str) -> dict:
 
 
 def latest_model_run() -> dict:
-    with connect() as conn:
-        row = conn.execute(
-            """
-            SELECT * FROM model_runs
-            ORDER BY ts DESC
-            LIMIT 1
-            """
-        ).fetchone()
-    run = dict(row) if row else None
+    snapshots = list(db().collection("model_runs").order_by("ts", direction=Query.DESCENDING).limit(1).stream())
+    run = docs_to_dicts(snapshots)[0] if snapshots else None
     return {"status": model_status(), "latestRun": run}
+
+
+def insert_model_run(payload: dict[str, Any]) -> None:
+    ts = payload["ts"]
+    db().collection("model_runs").document(ts.replace(":", "-")).set(payload)
 
 
 def schedule_maintenance(machine_id: str, payload: dict) -> dict:
@@ -238,12 +240,16 @@ def schedule_maintenance(machine_id: str, payload: dict) -> dict:
     priority = "critical" if prediction["rulHours"] < 96 else "dueSoon" if prediction["rulHours"] < 180 else "planned"
     scheduled_for = payload.get("scheduledFor") or utc_now()[:10]
     action = payload.get("action") or f"Inspect {machine['name']} based on RUL forecast"
-    with connect() as conn:
-        cur = conn.execute(
-            """
-            INSERT INTO maintenance_actions(machine_id, scheduled_for, priority, action, status, created_at)
-            VALUES(?, ?, ?, ?, 'planned', ?)
-            """,
-            (machine_id, scheduled_for, priority, action, utc_now()),
-        )
-    return {"id": cur.lastrowid, "machineId": machine_id, "scheduledFor": scheduled_for, "priority": priority, "action": action}
+    created_at = utc_now()
+    doc = db().collection("maintenance_actions").document()
+    row = {
+        "id": doc.id,
+        "machine_id": machine_id,
+        "scheduled_for": scheduled_for,
+        "priority": priority,
+        "action": action,
+        "status": "planned",
+        "created_at": created_at,
+    }
+    doc.set(row)
+    return {"id": doc.id, "machineId": machine_id, "scheduledFor": scheduled_for, "priority": priority, "action": action}

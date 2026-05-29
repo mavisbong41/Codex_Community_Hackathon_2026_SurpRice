@@ -570,7 +570,7 @@ export default function WelcomePage({ user, onLogout }) {
   const stateTone = prediction.state === 'Impaired' ? '#dc2626' : prediction.state === 'Watch' ? '#d97706' : '#059669';
 
   const pipeline = [
-    ['Telemetry DB', 'SQLite stores machine, telemetry, prediction, maintenance and model run tables.'],
+    ['Firestore DB', 'Firebase stores machine, telemetry, prediction, maintenance and model run collections.'],
     ['Feature Layer', 'Missing fill, robust clipping, rolling median, slopes and variance features.'],
     ['RUL Inference', `${model.model} returns model-backed remaining useful life and confidence.`],
     ['Operator Action', 'Dashboard explains top factors and creates maintenance schedules through API.'],
@@ -598,7 +598,7 @@ export default function WelcomePage({ user, onLogout }) {
           <StatusPill><LiveDot /> {isLive ? 'Backend live' : isChecking ? 'Checking backend' : 'Local fallback'}</StatusPill>
           <StatusPill>{prediction.modelVersion || 'model pending'}</StatusPill>
           <StatusPill $warn={prediction.state !== 'Healthy'}><LiveDot $warn={prediction.state !== 'Healthy'} /> RUL {prediction.rulHours}h · {prediction.state}</StatusPill>
-          <StatusPill>SQLite · Telemetry · Predictions</StatusPill>
+          <StatusPill>Firebase · Telemetry · Predictions</StatusPill>
         </StatusRail>
         <UserBlock>
           <Avatar>{userName.slice(0, 1)}</Avatar>
@@ -616,7 +616,7 @@ export default function WelcomePage({ user, onLogout }) {
             <BigName>Welcome, {userName}</BigName>
             <OverviewCopy>
               This is now a full-stack predictive maintenance app: React frontend,
-              FastAPI backend, SQLite database, trained RUL model and model-backed
+              FastAPI backend, Firebase database, trained RUL model and model-backed
               dashboard inference.
             </OverviewCopy>
             <PrimaryButton onClick={() => navigate('/overall/dashboard')}>Enter Dashboard</PrimaryButton>
@@ -644,7 +644,7 @@ export default function WelcomePage({ user, onLogout }) {
             </Kpi>
             <Kpi $delay={0.16}>
               <KpiLabel>Database</KpiLabel>
-              <KpiValue $tone="#7c3aed">5 tables</KpiValue>
+              <KpiValue $tone="#7c3aed">Firebase</KpiValue>
               <KpiSub>Machines, telemetry, predictions, actions, runs.</KpiSub>
               <BootLine $tone="#7c3aed" />
             </Kpi>

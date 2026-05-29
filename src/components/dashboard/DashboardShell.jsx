@@ -13,7 +13,7 @@ import {
   AIMaintenanceInsightCard,
   PerformanceDistributionCard,
 } from "./InsightCard";
-import { fetchDashboard } from "../../services/backendApi";
+import { fetchDashboard, fetchImplementationReadiness } from "../../services/backendApi";
 
 /* =========================
    Layout
@@ -487,27 +487,49 @@ const ReadinessStatus = styled.div`
   text-transform: uppercase;
 `;
 
-const READINESS_ITEMS = [
+const FALLBACK_IMPLEMENTATION = {
+  edge: {
+    mode: 'Edge AI standby',
+    outageToleranceHours: 24,
+    syncPolicy: 'Store telemetry locally during outage, then sync to Firebase when internet returns',
+  },
+  sensorKits: [
+    { name: 'Rice Mill Starter Kit', machinery: 'Husker and milling unit', difficulty: 'Medium', installTime: '2-3 hours per machine' },
+    { name: 'Conveyor Belt Kit', machinery: 'Conveyor and belt motor', difficulty: 'Low', installTime: '60-90 minutes' },
+  ],
+  communityBenchmarks: [
+    { assetType: 'husker', healthScore: 84, efficiency: 78, sampleSize: 42 },
+    { assetType: 'conveyor', healthScore: 79, efficiency: 74, sampleSize: 56 },
+  ],
+};
+
+function buildReadinessItems(implementation = FALLBACK_IMPLEMENTATION) {
+  const firstKit = implementation.sensorKits?.[0] || FALLBACK_IMPLEMENTATION.sensorKits[0];
+  const benchmark = implementation.communityBenchmarks?.find((item) => item.assetType === 'conveyor')
+    || implementation.communityBenchmarks?.[0]
+    || FALLBACK_IMPLEMENTATION.communityBenchmarks[0];
+
+  return [
   {
     icon: 'DB',
-    title: 'Backend & Database Ready',
-    body: 'Dashboard reads FastAPI + SQLite telemetry when the backend is live, including trained RUL model output and validation metrics.',
+    title: 'Backend & Firebase Ready',
+    body: 'Dashboard reads FastAPI + Firestore telemetry when the backend is live, including trained RUL model output and validation metrics.',
     status: 'Live API path ready',
     bg: 'rgba(23,72,200,.08)',
     border: 'rgba(23,72,200,.18)',
   },
   {
     icon: 'EDGE',
-    title: 'Edge Offline Mode',
-    body: 'Dashboard exposes local anomaly and RUL status for factories with unstable internet; backend can sync once connectivity returns.',
-    status: 'Connectivity gap covered',
+    title: implementation.edge?.mode || 'Edge Offline Mode',
+    body: `${implementation.edge?.syncPolicy || FALLBACK_IMPLEMENTATION.edge.syncPolicy}. Local gateway tolerance: ${implementation.edge?.outageToleranceHours || 24}h.`,
+    status: 'Internet gap addressed',
     bg: 'rgba(5,150,105,.08)',
     border: 'rgba(5,150,105,.18)',
   },
   {
     icon: 'KIT',
-    title: 'Sensor Starter Kit',
-    body: 'Adoption path includes vibration, temperature, current and load sensors mapped to rice mill machinery templates.',
+    title: firstKit.name,
+    body: `${firstKit.machinery}: pre-configured sensors with ${firstKit.installTime} install estimate. Difficulty: ${firstKit.difficulty}.`,
     status: 'Hardware gap addressed',
     bg: 'rgba(217,119,6,.08)',
     border: 'rgba(217,119,6,.18)',
@@ -515,12 +537,13 @@ const READINESS_ITEMS = [
   {
     icon: 'AVG',
     title: 'Community Benchmarking',
-    body: 'Health score and efficiency cards are structured for opt-in comparison against industry averages across SME factories.',
-    status: 'Expansion feature',
+    body: `Opt-in benchmark compares against ${benchmark.sampleSize} similar ${benchmark.assetType} assets. Avg health ${benchmark.healthScore}%, efficiency ${benchmark.efficiency}%.`,
+    status: 'Competitive insight',
     bg: 'rgba(124,58,237,.08)',
     border: 'rgba(124,58,237,.18)',
   },
 ];
+}
 
 const ASSET_NAMES = {
   overall: "Overall Factory",
@@ -653,11 +676,11 @@ export default function DashboardShell({ mId }) {
             {apiFailed ? "Predictive maintenance API is offline" : "Connecting to predictive maintenance API"}
           </BackendRequiredTitle>
           <BackendRequiredBody>
-            This dashboard no longer silently falls back to mock data. Start the FastAPI backend and SQLite
-            telemetry database so the page can load model-backed RUL predictions, change-points and validation
+            This dashboard no longer silently falls back to mock data. Start the FastAPI backend and Firebase
+            Firestore database so the page can load model-backed RUL predictions, change-points and validation
             metrics from the real API path.
           </BackendRequiredBody>
-          <BackendCommand>npm run db:seed</BackendCommand>
+          <BackendCommand>npm run firebase:seed</BackendCommand>
           <BackendCommand>npm run backend</BackendCommand>
           <BackendCommand>optional live stream: npm run sensor:stream</BackendCommand>
         </BackendRequiredCard>

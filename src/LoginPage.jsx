@@ -397,7 +397,7 @@ export default function LoginPage({ onLogin }) {
           <Eyebrow><LiveDot /> Backend connected · Model ready</Eyebrow>
           <HeroTitle>Rice mill operations, mirrored and predicted.</HeroTitle>
           <HeroCopy>
-            Secure access to the SME digital twin: live telemetry, SQLite history,
+            Secure access to the SME digital twin: live telemetry, Firebase history,
             trained RUL inference, anomaly change-points, and maintenance planning
             in one operator console.
           </HeroCopy>
@@ -477,7 +477,7 @@ export default function LoginPage({ onLogin }) {
               </TrustItem>
               <TrustItem>
                 <TrustValue $color="#2563eb">DB</TrustValue>
-                <TrustLabel>SQLite history</TrustLabel>
+                <TrustLabel>Firebase history</TrustLabel>
               </TrustItem>
               <TrustItem>
                 <TrustValue $color="#d97706">RUL</TrustValue>
