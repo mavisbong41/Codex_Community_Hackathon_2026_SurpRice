@@ -1,4 +1,4 @@
-# SurpRice Predictive Maintenance for SME Resilience
+# SurpRice
 
 SurpRice is a full-stack predictive maintenance prototype for ASEAN SME rice factories. It combines live machine telemetry, Remaining Useful Life (RUL) prediction, anomaly change-point detection, maintenance scheduling, and a visual factory dashboard to help small and medium manufacturers reduce unplanned downtime.
 
