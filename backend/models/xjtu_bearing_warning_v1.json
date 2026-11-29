@@ -1,0 +1,84 @@
+{
+  "version": "xjtu-sy-bearing-warning-v1",
+  "config": {
+    "kind": "threshold",
+    "T": 4.0,
+    "m": 3
+  },
+  "rule": "HI >= 4.0 for 3 consecutive recordings",
+  "selectedOn": [
+    "Bearing1_1",
+    "Bearing1_2",
+    "Bearing1_4",
+    "Bearing1_5",
+    "Bearing2_1",
+    "Bearing2_2",
+    "Bearing2_3",
+    "Bearing2_4",
+    "Bearing2_5",
+    "Bearing3_1",
+    "Bearing3_2",
+    "Bearing3_3",
+    "Bearing3_4",
+    "Bearing3_5"
+  ],
+  "excludedReplayBearing": "Bearing1_3",
+  "heldOutEvaluation": {
+    "leaveOneBearingOut": {
+      "bearings": 15,
+      "missed": 1,
+      "premature": 3,
+      "warnedInSecondHalf": 11,
+      "medianLeadMinutes": 52.0,
+      "leadMinutesRange": [
+        8,
+        175
+      ],
+      "medianLeadFraction": 0.1914,
+      "medianPersistence": 1.0
+    },
+    "leaveOneConditionOut": {
+      "1": {
+        "bearings": 5,
+        "missed": 1,
+        "premature": 1,
+        "warnedInSecondHalf": 3,
+        "medianLeadMinutes": 30.0,
+        "leadMinutesRange": [
+          10,
+          96
+        ],
+        "medianLeadFraction": 0.2465,
+        "medianPersistence": 1.0
+      },
+      "2": {
+        "bearings": 5,
+        "missed": 0,
+        "premature": 2,
+        "warnedInSecondHalf": 3,
+        "medianLeadMinutes": 108,
+        "leadMinutesRange": [
+          11,
+          228
+        ],
+        "medianLeadFraction": 0.4278,
+        "medianPersistence": 1.0
+      },
+      "3": {
+        "bearings": 5,
+        "missed": 0,
+        "premature": 1,
+        "warnedInSecondHalf": 4,
+        "medianLeadMinutes": 67,
+        "leadMinutesRange": [
+          18,
+          99
+        ],
+        "medianLeadFraction": 0.0442,
+        "medianPersistence": 1.0
+      }
+    }
+  },
+  "status": "provisional",
+  "note": "Selected on 14 laboratory bearings; not a validated operating limit for any industrial machine."
+}

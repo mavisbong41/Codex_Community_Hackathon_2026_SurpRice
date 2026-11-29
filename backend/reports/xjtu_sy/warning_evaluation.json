@@ -1,0 +1,1298 @@
+{
+  "method": "XJTU-SY gives each bearing's **experimental failure endpoint** (the test\nstopped when vibration amplitude exceeded 10x its normal maximum). It does **not** give independently\nlabelled degradation-onset times. Warnings are therefore scored against the endpoint:\n- lead time: failure minute (last recording) minus the first alarm minute;\n- missed warning: no alarm, or the first alarm only at the final recording (lead 0);\n- premature alert (proxy): first alarm in the first half of the bearing's life. A real early defect could\n  produce such an alert, so this is a proxy, not a confirmed false alarm;\n- persistence: share of recordings from the first alarm to the end in which the alarm condition holds.\n\nSelection rule (fixed before evaluation): minimise (missed + premature) over the selection bearings;\nties broken by the higher median lead fraction (lead / life), then by fewer premature alerts.\n\nProtocols (complete bearings only, never windows):\n- leave-one-bearing-out: select on the other 14 bearings, score the held-out bearing;\n- leave-one-condition-out: select on the 10 bearings of two conditions, score the five of the third.\nThe 2x RMS observation in Batch 5C came from looking at all 15 bearings; its inclusion in the grid is\ntherefore not independent evidence, and only the held-out numbers below count as evaluation.",
+  "heldOutUncertainty": {
+    "missedRate95CI": [
+      0.002,
+      0.319
+    ],
+    "prematureRate95CI": [
+      0.043,
+      0.481
+    ],
+    "note": "Exact (Clopper-Pearson) intervals over 15 held-out bearings; the small sample dominates uncertainty."
+  },
+  "grid": [
+    {
+      "kind": "threshold",
+      "T": 1.5,
+      "m": 1
+    },
+    {
+      "kind": "threshold",
+      "T": 1.5,
+      "m": 3
+    },
+    {
+      "kind": "threshold",
+      "T": 1.5,
+      "m": 5
+    },
+    {
+      "kind": "threshold",
+      "T": 2.0,
+      "m": 1
+    },
+    {
+      "kind": "threshold",
+      "T": 2.0,
+      "m": 3
+    },
+    {
+      "kind": "threshold",
+      "T": 2.0,
+      "m": 5
+    },
+    {
+      "kind": "threshold",
+      "T": 3.0,
+      "m": 1
+    },
+    {
+      "kind": "threshold",
+      "T": 3.0,
+      "m": 3
+    },
+    {
+      "kind": "threshold",
+      "T": 3.0,
+      "m": 5
+    },
+    {
+      "kind": "threshold",
+      "T": 4.0,
+      "m": 1
+    },
+    {
+      "kind": "threshold",
+      "T": 4.0,
+      "m": 3
+    },
+    {
+      "kind": "threshold",
+      "T": 4.0,
+      "m": 5
+    },
+    {
+      "kind": "rolling",
+      "T": 1.5,
+      "w": 5
+    },
+    {
+      "kind": "rolling",
+      "T": 2.0,
+      "w": 5
+    },
+    {
+      "kind": "rolling",
+      "T": 3.0,
+      "w": 5
+    },
+    {
+      "kind": "rolling",
+      "T": 4.0,
+      "w": 5
+    },
+    {
+      "kind": "cusum",
+      "k": 0.5,
+      "h": 5.0
+    },
+    {
+      "kind": "cusum",
+      "k": 0.5,
+      "h": 10.0
+    },
+    {
+      "kind": "cusum",
+      "k": 0.5,
+      "h": 20.0
+    },
+    {
+      "kind": "cusum",
+      "k": 1.0,
+      "h": 5.0
+    },
+    {
+      "kind": "cusum",
+      "k": 1.0,
+      "h": 10.0
+    },
+    {
+      "kind": "cusum",
+      "k": 1.0,
+      "h": 20.0
+    }
+  ],
+  "leaveOneBearingOut": {
+    "perBearing": {
+      "Bearing1_1": {
+        "condition": 1,
+        "life": 123,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 67,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1905,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 37,
+        "leadFraction": 0.3008,
+        "persistence": 1.0,
+        "firstAlarmMinute": 85
+      },
+      "Bearing1_2": {
+        "condition": 1,
+        "life": 161,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 1,
+          "warnedInSecondHalf": 12,
+          "medianLeadMinutes": 37,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1905,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": true,
+        "leadMinutes": 96,
+        "leadFraction": 0.5963,
+        "persistence": 1.0,
+        "firstAlarmMinute": 64
+      },
+      "Bearing1_3": {
+        "condition": 1,
+        "life": 158,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 67,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1923,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 23,
+        "leadFraction": 0.1456,
+        "persistence": 1.0,
+        "firstAlarmMinute": 134
+      },
+      "Bearing1_4": {
+        "condition": 1,
+        "life": 122,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 0,
+          "premature": 2,
+          "warnedInSecondHalf": 12,
+          "medianLeadMinutes": 52.0,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1914,
+          "medianPersistence": 1.0
+        },
+        "warned": false,
+        "missed": true,
+        "premature": false,
+        "leadMinutes": null,
+        "leadFraction": null,
+        "persistence": null,
+        "firstAlarmMinute": null
+      },
+      "Bearing1_5": {
+        "condition": 1,
+        "life": 52,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 67,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1905,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 10,
+        "leadFraction": 0.1923,
+        "persistence": 1.0,
+        "firstAlarmMinute": 41
+      },
+      "Bearing2_1": {
+        "condition": 2,
+        "life": 491,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 67,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1923,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 23,
+        "leadFraction": 0.0468,
+        "persistence": 1.0,
+        "firstAlarmMinute": 467
+      },
+      "Bearing2_2": {
+        "condition": 2,
+        "life": 161,
+        "selected": {
+          "kind": "threshold",
+          "T": 2.0,
+          "m": 1
+        },
+        "selectedRule": "HI >= 2.0 for 1 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 76,
+          "leadMinutesRange": [
+            11,
+            427
+          ],
+          "medianLeadFraction": 0.3077,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": true,
+        "leadMinutes": 102,
+        "leadFraction": 0.6335,
+        "persistence": 1.0,
+        "firstAlarmMinute": 58
+      },
+      "Bearing2_3": {
+        "condition": 2,
+        "life": 533,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 37,
+          "leadMinutesRange": [
+            8,
+            138
+          ],
+          "medianLeadFraction": 0.1905,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 175,
+        "leadFraction": 0.3283,
+        "persistence": 1.0,
+        "firstAlarmMinute": 357
+      },
+      "Bearing2_4": {
+        "condition": 2,
+        "life": 42,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 67,
+          "leadMinutesRange": [
+            10,
+            175
+          ],
+          "medianLeadFraction": 0.1923,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 8,
+        "leadFraction": 0.1905,
+        "persistence": 1.0,
+        "firstAlarmMinute": 33
+      },
+      "Bearing2_5": {
+        "condition": 2,
+        "life": 339,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 37,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1905,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 138,
+        "leadFraction": 0.4071,
+        "persistence": 0.698,
+        "firstAlarmMinute": 200
+      },
+      "Bearing3_1": {
+        "condition": 3,
+        "life": 2538,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 37,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1923,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 71,
+        "leadFraction": 0.028,
+        "persistence": 1.0,
+        "firstAlarmMinute": 2466
+      },
+      "Bearing3_2": {
+        "condition": 3,
+        "life": 2496,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 67,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1923,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 18,
+        "leadFraction": 0.0072,
+        "persistence": 1.0,
+        "firstAlarmMinute": 2477
+      },
+      "Bearing3_3": {
+        "condition": 3,
+        "life": 371,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 67,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1923,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 23,
+        "leadFraction": 0.062,
+        "persistence": 1.0,
+        "firstAlarmMinute": 347
+      },
+      "Bearing3_4": {
+        "condition": 3,
+        "life": 1515,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 2,
+          "warnedInSecondHalf": 11,
+          "medianLeadMinutes": 37,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1923,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": false,
+        "leadMinutes": 67,
+        "leadFraction": 0.0442,
+        "persistence": 0.912,
+        "firstAlarmMinute": 1447
+      },
+      "Bearing3_5": {
+        "condition": 3,
+        "life": 114,
+        "selected": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+        "selectionSummary": {
+          "bearings": 14,
+          "missed": 1,
+          "premature": 1,
+          "warnedInSecondHalf": 12,
+          "medianLeadMinutes": 37,
+          "leadMinutesRange": [
+            8,
+            175
+          ],
+          "medianLeadFraction": 0.1905,
+          "medianPersistence": 1.0
+        },
+        "warned": true,
+        "missed": false,
+        "premature": true,
+        "leadMinutes": 99,
+        "leadFraction": 0.8684,
+        "persistence": 0.92,
+        "firstAlarmMinute": 14
+      }
+    },
+    "heldOut": {
+      "bearings": 15,
+      "missed": 1,
+      "premature": 3,
+      "warnedInSecondHalf": 11,
+      "medianLeadMinutes": 52.0,
+      "leadMinutesRange": [
+        8,
+        175
+      ],
+      "medianLeadFraction": 0.1914,
+      "medianPersistence": 1.0
+    }
+  },
+  "leaveOneConditionOut": {
+    "1": {
+      "selected": {
+        "kind": "threshold",
+        "T": 4.0,
+        "m": 3
+      },
+      "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+      "selectionSummary": {
+        "bearings": 10,
+        "missed": 0,
+        "premature": 1,
+        "warnedInSecondHalf": 9,
+        "medianLeadMinutes": 69.0,
+        "leadMinutesRange": [
+          8,
+          175
+        ],
+        "medianLeadFraction": 0.1263,
+        "medianPersistence": 1.0
+      },
+      "heldOut": {
+        "bearings": 5,
+        "missed": 1,
+        "premature": 1,
+        "warnedInSecondHalf": 3,
+        "medianLeadMinutes": 30.0,
+        "leadMinutesRange": [
+          10,
+          96
+        ],
+        "medianLeadFraction": 0.2465,
+        "medianPersistence": 1.0
+      },
+      "perBearing": {
+        "Bearing1_1": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 37,
+          "leadFraction": 0.3008,
+          "persistence": 1.0,
+          "firstAlarmMinute": 85
+        },
+        "Bearing1_2": {
+          "warned": true,
+          "missed": false,
+          "premature": true,
+          "leadMinutes": 96,
+          "leadFraction": 0.5963,
+          "persistence": 1.0,
+          "firstAlarmMinute": 64
+        },
+        "Bearing1_3": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 23,
+          "leadFraction": 0.1456,
+          "persistence": 1.0,
+          "firstAlarmMinute": 134
+        },
+        "Bearing1_4": {
+          "warned": false,
+          "missed": true,
+          "premature": false,
+          "leadMinutes": null,
+          "leadFraction": null,
+          "persistence": null,
+          "firstAlarmMinute": null
+        },
+        "Bearing1_5": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 10,
+          "leadFraction": 0.1923,
+          "persistence": 1.0,
+          "firstAlarmMinute": 41
+        }
+      }
+    },
+    "2": {
+      "selected": {
+        "kind": "threshold",
+        "T": 1.5,
+        "m": 1
+      },
+      "selectedRule": "HI >= 1.5 for 1 consecutive recordings",
+      "selectionSummary": {
+        "bearings": 10,
+        "missed": 1,
+        "premature": 2,
+        "warnedInSecondHalf": 7,
+        "medianLeadMinutes": 95,
+        "leadMinutesRange": [
+          17,
+          1061
+        ],
+        "medianLeadFraction": 0.3984,
+        "medianPersistence": 1.0
+      },
+      "heldOut": {
+        "bearings": 5,
+        "missed": 0,
+        "premature": 2,
+        "warnedInSecondHalf": 3,
+        "medianLeadMinutes": 108,
+        "leadMinutesRange": [
+          11,
+          228
+        ],
+        "medianLeadFraction": 0.4278,
+        "medianPersistence": 1.0
+      },
+      "perBearing": {
+        "Bearing2_1": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 36,
+          "leadFraction": 0.0733,
+          "persistence": 1.0,
+          "firstAlarmMinute": 454
+        },
+        "Bearing2_2": {
+          "warned": true,
+          "missed": false,
+          "premature": true,
+          "leadMinutes": 108,
+          "leadFraction": 0.6708,
+          "persistence": 1.0,
+          "firstAlarmMinute": 52
+        },
+        "Bearing2_3": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 228,
+          "leadFraction": 0.4278,
+          "persistence": 0.961,
+          "firstAlarmMinute": 304
+        },
+        "Bearing2_4": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 11,
+          "leadFraction": 0.2619,
+          "persistence": 1.0,
+          "firstAlarmMinute": 30
+        },
+        "Bearing2_5": {
+          "warned": true,
+          "missed": false,
+          "premature": true,
+          "leadMinutes": 174,
+          "leadFraction": 0.5133,
+          "persistence": 1.0,
+          "firstAlarmMinute": 164
+        }
+      }
+    },
+    "3": {
+      "selected": {
+        "kind": "threshold",
+        "T": 4.0,
+        "m": 3
+      },
+      "selectedRule": "HI >= 4.0 for 3 consecutive recordings",
+      "selectionSummary": {
+        "bearings": 10,
+        "missed": 1,
+        "premature": 1,
+        "warnedInSecondHalf": 8,
+        "medianLeadMinutes": 37,
+        "leadMinutesRange": [
+          8,
+          175
+        ],
+        "medianLeadFraction": 0.3008,
+        "medianPersistence": 1.0
+      },
+      "heldOut": {
+        "bearings": 5,
+        "missed": 0,
+        "premature": 1,
+        "warnedInSecondHalf": 4,
+        "medianLeadMinutes": 67,
+        "leadMinutesRange": [
+          18,
+          99
+        ],
+        "medianLeadFraction": 0.0442,
+        "medianPersistence": 1.0
+      },
+      "perBearing": {
+        "Bearing3_1": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 71,
+          "leadFraction": 0.028,
+          "persistence": 1.0,
+          "firstAlarmMinute": 2466
+        },
+        "Bearing3_2": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 18,
+          "leadFraction": 0.0072,
+          "persistence": 1.0,
+          "firstAlarmMinute": 2477
+        },
+        "Bearing3_3": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 23,
+          "leadFraction": 0.062,
+          "persistence": 1.0,
+          "firstAlarmMinute": 347
+        },
+        "Bearing3_4": {
+          "warned": true,
+          "missed": false,
+          "premature": false,
+          "leadMinutes": 67,
+          "leadFraction": 0.0442,
+          "persistence": 0.912,
+          "firstAlarmMinute": 1447
+        },
+        "Bearing3_5": {
+          "warned": true,
+          "missed": false,
+          "premature": true,
+          "leadMinutes": 99,
+          "leadFraction": 0.8684,
+          "persistence": 0.92,
+          "firstAlarmMinute": 14
+        }
+      }
+    }
+  },
+  "allBearingsInSample": {
+    "note": "Every configuration scored on all 15 bearings. In-sample and descriptive only; not evidence of performance.",
+    "table": [
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 1.5,
+          "m": 1
+        },
+        "rule": "HI >= 1.5 for 1 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 4,
+        "warnedInSecondHalf": 10,
+        "medianLeadMinutes": 99.0,
+        "leadMinutesRange": [
+          11,
+          1061
+        ],
+        "medianLeadFraction": 0.4117,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 1.5,
+          "m": 3
+        },
+        "rule": "HI >= 1.5 for 3 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 4,
+        "warnedInSecondHalf": 10,
+        "medianLeadMinutes": 98.0,
+        "leadMinutesRange": [
+          9,
+          830
+        ],
+        "medianLeadFraction": 0.3573,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 1.5,
+          "m": 5
+        },
+        "rule": "HI >= 1.5 for 5 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 4,
+        "warnedInSecondHalf": 10,
+        "medianLeadMinutes": 97.0,
+        "leadMinutesRange": [
+          7,
+          828
+        ],
+        "medianLeadFraction": 0.3488,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 2.0,
+          "m": 1
+        },
+        "rule": "HI >= 2.0 for 1 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 89.0,
+        "leadMinutesRange": [
+          11,
+          427
+        ],
+        "medianLeadFraction": 0.331,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 2.0,
+          "m": 3
+        },
+        "rule": "HI >= 2.0 for 3 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 87.0,
+        "leadMinutesRange": [
+          9,
+          380
+        ],
+        "medianLeadFraction": 0.3054,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 2.0,
+          "m": 5
+        },
+        "rule": "HI >= 2.0 for 5 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 85.0,
+        "leadMinutesRange": [
+          7,
+          320
+        ],
+        "medianLeadFraction": 0.278,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 3.0,
+          "m": 1
+        },
+        "rule": "HI >= 3.0 for 1 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 79.5,
+        "leadMinutesRange": [
+          11,
+          273
+        ],
+        "medianLeadFraction": 0.2752,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 3.0,
+          "m": 3
+        },
+        "rule": "HI >= 3.0 for 3 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 77.5,
+        "leadMinutesRange": [
+          9,
+          204
+        ],
+        "medianLeadFraction": 0.2243,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 3.0,
+          "m": 5
+        },
+        "rule": "HI >= 3.0 for 5 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 75.5,
+        "leadMinutesRange": [
+          7,
+          202
+        ],
+        "medianLeadFraction": 0.1941,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 1
+        },
+        "rule": "HI >= 4.0 for 1 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 71.0,
+        "leadMinutesRange": [
+          10,
+          177
+        ],
+        "medianLeadFraction": 0.2344,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 3
+        },
+        "rule": "HI >= 4.0 for 3 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 2,
+        "warnedInSecondHalf": 12,
+        "medianLeadMinutes": 52.0,
+        "leadMinutesRange": [
+          8,
+          175
+        ],
+        "medianLeadFraction": 0.1914,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "threshold",
+          "T": 4.0,
+          "m": 5
+        },
+        "rule": "HI >= 4.0 for 5 consecutive recordings",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 2,
+        "warnedInSecondHalf": 12,
+        "medianLeadMinutes": 50.0,
+        "leadMinutesRange": [
+          6,
+          173
+        ],
+        "medianLeadFraction": 0.1483,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "rolling",
+          "T": 1.5,
+          "w": 5
+        },
+        "rule": "median HI over the last 5 recordings >= 1.5",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 4,
+        "warnedInSecondHalf": 10,
+        "medianLeadMinutes": 98.0,
+        "leadMinutesRange": [
+          9,
+          855
+        ],
+        "medianLeadFraction": 0.3623,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "rolling",
+          "T": 2.0,
+          "w": 5
+        },
+        "rule": "median HI over the last 5 recordings >= 2.0",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 87.0,
+        "leadMinutesRange": [
+          9,
+          423
+        ],
+        "medianLeadFraction": 0.3054,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "rolling",
+          "T": 3.0,
+          "w": 5
+        },
+        "rule": "median HI over the last 5 recordings >= 3.0",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 3,
+        "warnedInSecondHalf": 11,
+        "medianLeadMinutes": 77.5,
+        "leadMinutesRange": [
+          9,
+          220
+        ],
+        "medianLeadFraction": 0.2243,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "rolling",
+          "T": 4.0,
+          "w": 5
+        },
+        "rule": "median HI over the last 5 recordings >= 4.0",
+        "bearings": 15,
+        "missed": 1,
+        "premature": 2,
+        "warnedInSecondHalf": 12,
+        "medianLeadMinutes": 52.0,
+        "leadMinutesRange": [
+          8,
+          175
+        ],
+        "medianLeadFraction": 0.1914,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "cusum",
+          "k": 0.5,
+          "h": 5.0
+        },
+        "rule": "CUSUM on log HI with k = 0.5, h = 5.0",
+        "bearings": 15,
+        "missed": 0,
+        "premature": 11,
+        "warnedInSecondHalf": 4,
+        "medianLeadMinutes": 127,
+        "leadMinutesRange": [
+          17,
+          2514
+        ],
+        "medianLeadFraction": 0.7888,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "cusum",
+          "k": 0.5,
+          "h": 10.0
+        },
+        "rule": "CUSUM on log HI with k = 0.5, h = 10.0",
+        "bearings": 15,
+        "missed": 0,
+        "premature": 11,
+        "warnedInSecondHalf": 4,
+        "medianLeadMinutes": 110,
+        "leadMinutesRange": [
+          15,
+          2510
+        ],
+        "medianLeadFraction": 0.6832,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "cusum",
+          "k": 0.5,
+          "h": 20.0
+        },
+        "rule": "CUSUM on log HI with k = 0.5, h = 20.0",
+        "bearings": 15,
+        "missed": 0,
+        "premature": 10,
+        "warnedInSecondHalf": 5,
+        "medianLeadMinutes": 106,
+        "leadMinutesRange": [
+          11,
+          2462
+        ],
+        "medianLeadFraction": 0.6106,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "cusum",
+          "k": 1.0,
+          "h": 5.0
+        },
+        "rule": "CUSUM on log HI with k = 1.0, h = 5.0",
+        "bearings": 15,
+        "missed": 0,
+        "premature": 11,
+        "warnedInSecondHalf": 4,
+        "medianLeadMinutes": 112,
+        "leadMinutesRange": [
+          16,
+          2510
+        ],
+        "medianLeadFraction": 0.6957,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "cusum",
+          "k": 1.0,
+          "h": 10.0
+        },
+        "rule": "CUSUM on log HI with k = 1.0, h = 10.0",
+        "bearings": 15,
+        "missed": 0,
+        "premature": 10,
+        "warnedInSecondHalf": 5,
+        "medianLeadMinutes": 109,
+        "leadMinutesRange": [
+          14,
+          2461
+        ],
+        "medianLeadFraction": 0.6195,
+        "medianPersistence": 1.0
+      },
+      {
+        "config": {
+          "kind": "cusum",
+          "k": 1.0,
+          "h": 20.0
+        },
+        "rule": "CUSUM on log HI with k = 1.0, h = 20.0",
+        "bearings": 15,
+        "missed": 0,
+        "premature": 8,
+        "warnedInSecondHalf": 7,
+        "medianLeadMinutes": 100,
+        "leadMinutesRange": [
+          9,
+          2441
+        ],
+        "medianLeadFraction": 0.5633,
+        "medianPersistence": 1.0
+      }
+    ]
+  },
+  "applicationDetector": {
+    "config": {
+      "kind": "threshold",
+      "T": 4.0,
+      "m": 3
+    },
+    "rule": "HI >= 4.0 for 3 consecutive recordings",
+    "selectedOn": [
+      "Bearing1_1",
+      "Bearing1_2",
+      "Bearing1_4",
+      "Bearing1_5",
+      "Bearing2_1",
+      "Bearing2_2",
+      "Bearing2_3",
+      "Bearing2_4",
+      "Bearing2_5",
+      "Bearing3_1",
+      "Bearing3_2",
+      "Bearing3_3",
+      "Bearing3_4",
+      "Bearing3_5"
+    ],
+    "selectionSummary": {
+      "bearings": 14,
+      "missed": 1,
+      "premature": 2,
+      "warnedInSecondHalf": 11,
+      "medianLeadMinutes": 67,
+      "leadMinutesRange": [
+        8,
+        175
+      ],
+      "medianLeadFraction": 0.1923,
+      "medianPersistence": 1.0
+    }
+  }
+}
