@@ -54,3 +54,41 @@ The FD001 internal held-out test has 22 engines / 1,193 windows. GradientBoostin
 - Emulator mode (`FIRESTORE_EMULATOR_HOST` set) uses anonymous credentials. Use a `demo-` project ID; `seed.py` resets collections.
 
 Run `py -m unittest discover -s backend/tests -v`, `npm test`, `npm run lint`, and `npm run build` to verify the unit contract and frontend.
+
+## Machine profiles
+
+Machine types, production lines and the demo machine instances live in [`config/machine_profiles.json`](config/machine_profiles.json). They are validated at load by `app/profiles.py`: unique `modelTypeCode`, positive `baseRulHours`, complete demo telemetry, and every demo machine on a registered type and line. Set `SURPRICE_MACHINE_PROFILES` to use another file. A machine whose `type` is not registered **fails closed**: predictions raise an error instead of being scored as another type.
+
+### Sensor requirements
+
+Every machine must send one reading per minute to `POST /api/machines/{id}/telemetry`, using these fields:
+
+| Field | Unit | Used for |
+|---|---|---|
+| `temp` | °C | RUL features, degradation detection |
+| `vibration` | mm/s RMS | RUL features, degradation detection |
+| `load` | % of rated load | RUL features only |
+| `energy` | kWh per interval | RUL features only |
+| `speed` | type-specific `speedUnit` | display only |
+
+Missing readings are allowed. Detection needs at least 40 valid readings in its 180-minute history, or 10 when the machine has a healthy reference. Load and energy were evaluated as degradation evidence and rejected: they move with throughput and raised false alarms in every simulated throughput-change run (`reports/changepoint/evaluation_v2.json`).
+
+### Register another machine of an existing type
+
+1. Create `machines/{id}` in Firestore with `line_id`, `type` (a registered type), `name` and `rated_speed`, or add it to `demoMachines` for the demo seed.
+2. Start sending telemetry.
+3. Once at least 30 minutes of readings from a period the operator confirms was healthy exist (for example, after commissioning or a completed overhaul), calibrate the machine:
+
+   `POST /api/machines/{id}/healthy-reference` with `{"start": "<ISO ts>", "end": "<ISO ts>"}`
+
+   The backend rejects windows that are too short, already rising, or contain a sustained shift (HTTP 422). Until a reference exists, the degradation status is **Unverified**, never Healthy. Recalibrate after major repairs or sensor replacement.
+
+### Register a new machine type
+
+Adding a type to `types` (with `label`, `modelTypeCode`, `baseRulHours`, `speedUnit`, `demoTelemetry`) is not enough to score it. The hour-based dashboard model uses `modelTypeCode` as a feature and was trained only on codes 0–3, so a new type needs:
+
+1. Run-to-failure or maintenance-labelled telemetry for that type (the demo model is synthetic; see the root README).
+2. Retraining with `py backend/train_model.py --dataset synthetic` or a real-data equivalent that includes the new code, and re-evaluation.
+3. Its own operating thresholds. `baseRulHours` and the Healthy/Watch/Impaired thresholds of 96 and 180 hours are demo assumptions, not calibrated values.
+
+RUL unit safeguards are unchanged. The CMAPSS models (`cmapss_fd001_regressor.joblib`, `cmapss_fd001_v2.joblib`) predict **cycles** of a simulated turbofan. They are never served for rice machinery and are never converted to operating hours.

@@ -141,6 +141,29 @@ Predictions return a `degradation` object (`status`, `level`, `onset`, `detected
 
 This is simulated data from the demo generator, not field telemetry. The thresholds have not been validated on real machines.
 
+#### Healthy references (`robust_cusum_v2`)
+
+A window-start baseline cannot see degradation that began before the window: a step change that happened earlier looks perfectly stable. Since Batch 5B the detector works in one of two modes:
+
+- **With a machine-specific healthy reference** (calibrated via `POST /api/machines/{id}/healthy-reference` from a period an operator confirms was healthy), every reading is compared with that reference, from the first one.
+- **Without a reference**, a quiet window is reported as **Unverified**, or **Uncertain** if readings were already rising at its start (trend measured against detrended residual spread). It is never reported as Healthy.
+
+Calibration refuses short windows, rising windows and windows that already contain a sustained shift. Spike suppression is unchanged.
+
+`py backend/evaluate_changepoint_v2.py` writes [evaluation_v2.json](backend/reports/changepoint/evaluation_v2.json). Rules were fixed and checked on tuning seeds 0–59; the table shows held-out seeds 2000–2199 (200 runs per scenario, vibration + temperature):
+
+| Scenario | Without reference | With healthy reference |
+|---|---|---|
+| Normal / isolated spikes | Unverified; 1 FP in 400 runs | Healthy; 0 FP |
+| Gradual / sudden / gradual with missing readings | detected; 2 FP in 600 runs; delay 12 / 10 / 16 min median | detected; 0 FP; 12 / 10 / 16 min |
+| Ramp that began before the window | detected, but 42 min after the window starts (200/200 late) | 10 min median |
+| Step that happened before the window | 200/200 missed, but reported Unverified, never Healthy | 200/200 detected, 10 min |
+| Throughput change, no degradation | 0 FP | 0 FP |
+
+Load and energy were tested as extra evidence under a rule fixed beforehand: adopt only if they shorten delay without adding false positives. They shortened median delay by 3–5 minutes but caused false alarms in **every** throughput-change run (200/200 held-out), so they are not used. In this simulation degradation moves load and energy by construction; that coupling has not been measured on real machines.
+
+The demo seed calibrates each machine from its first 40 seeded minutes, which are healthy by construction. On real equipment the calibration period must be confirmed by an operator.
+
 ### AI Advisor and Simulators
 
 The frontend includes AI-oriented planning and advisory views for understanding predicted risk, comparing machine states, and exploring maintenance decisions.
@@ -255,6 +278,53 @@ A capped RUL target is the usual remedy. The pre-declared criterion (validation 
 
 These are benchmark results on simulated turbofan data, in cycles. They do not establish accuracy on rice-mill machinery and cannot be compared with the hour-based synthetic dashboard model.
 
+### CMAPSS v2: corrected features and inference-like validation
+
+`py backend/cmapss_v2.py select` then `py backend/cmapss_v2.py robustness` (reports in [backend/reports/FD001_v2](backend/reports/FD001_v2/selection.json); model `backend/models/cmapss_fd001_v2.joblib`, cycles, not served). The design was fixed before any result:
+
+- **Feature correction:** `machine_type_code` was `engine_id % 4` in the CMAPSS pipeline and is removed from all v2 features. The synthetic rice-machinery model keeps its real machine-type code. Missing sensors now propagate as missing values, imputed by a fitted imputer.
+- **Untouched holdout:** 20 of the 100 training engines (seeded) are set aside before any selection and scored once.
+- **Inference-like validation:** 5-fold GroupKFold on the other 80 engines. Each validation engine is cut at 5 seeded random cycles, and the model sees only the cycles up to each cut (at most 48).
+- **Selection:** mean fold RMSE against uncapped labels over 48 configurations: factory-only vs factory + raw-sensor tail means and slopes × 2 Ridge and 2 GBR settings × 6 RUL caps. No official test labels are used.
+
+Selected: factory + raw features, `GradientBoostingRegressor(depth=3, n=200)`, no cap, CV RMSE 25.75 ± 2.68. The best factory-only configuration scored 35.18 and the best Ridge 32.11. Capped targets did worse at every cap tried, because truncated validation covers the full RUL range (0–327 cycles).
+
+| Evaluation | Points | MAE | RMSE | R² |
+|---|---|---|---|---|
+| Untouched holdout, selected v2 (20 engines × 5 cuts) | 100 | 21.32 | 32.70 | 0.780 |
+| Untouched holdout, Batch 1-style factory GBR, no engine feature (comparison only) | 100 | 28.90 | 41.08 | 0.653 |
+| *Official FD001 test, **exploratory** (labels already seen in Batch 5A)* | 100 | 18.46 | 26.83 | 0.583 |
+
+**Robustness:** out-of-fold, 80 engines × 5 cuts = 400 points per setting, seed 23; perturbations are applied to raw sensors before feature extraction. Clean RMSE 25.89.
+
+| Perturbation | RMSE | R² |
+|---|---|---|
+| 10% / 30% of cycles missing every sensor | 26.67 / 27.48 | 0.793 / 0.780 |
+| One sensor ±6 std spike in 2% / 10% of cycles | 27.09 / 28.03 | 0.787 / 0.771 |
+| Gaussian noise 0.5 / 1.0 × per-sensor std | 32.43 / 38.52 | 0.694 / 0.568 |
+| Only the last 30 / 20 / 10 cycles observed | 30.95 / 38.10 / 57.95 | 0.721 / 0.578 / 0.023 |
+| Calibration offset +1 std on every sensor | 32.65 | 0.690 |
+| Linear drift reaching +2 std at the window end | 60.78 | −0.075 |
+
+**Different degradation patterns and operating conditions:** official test sets never used before, labels used only for scoring.
+
+| Test set | Engines | RMSE | R² | Mean residual |
+|---|---|---|---|---|
+| FD003: same condition, two fault modes | 100 | 80.69 | −2.80 | −52.3 |
+| FD002: six operating conditions | 259 | 120.29 | −4.00 | −99.0 |
+| FD004: six conditions, two fault modes | 248 | 116.33 | −3.55 | −96.9 |
+
+The model does **not** generalise to an unseen fault mode or to unseen operating regimes; it overpredicts remaining life badly. Sustained drift and very short histories also break it. It is reasonably robust to missing cycles and isolated spikes. Engine-disjoint validation is the only "unseen machine instance" evidence available. The PHM08 score is reported in the JSON but grows exponentially with late errors at high RUL, so it is not meaningful under uniform truncation.
+
+### External predictive-maintenance datasets
+
+Assessed from the official UCI pages; neither was downloaded, because neither supports a compatible validation:
+
+- [AI4I 2020](https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance+dataset) (DOI 10.24432/C5HS5C, CC BY 4.0): 10,000 **synthetic** independent rows (air/process temperature, speed, torque, tool wear) with a binary failure label and five failure modes. No machine trajectories, timestamps or RUL label. It is a failure-classification task, so it cannot validate RUL regression or time-based change-point detection.
+- [MetroPT-3](https://archive.ics.uci.edu/dataset/791/metropt+3+dataset) (DOI 10.24432/C5VW3R, CC BY 4.0): real metro-train air-compressor data, 1,516,948 readings (February–August 2020; the page states both 1 Hz and 0.1 Hz). It has 15 analogue/digital signals: pressures, motor current, oil temperature, no vibration. It is officially **unlabelled**, with four air-leak failure reports. Four failures from one compressor give no statistically meaningful RUL labels, and the signals do not match this pipeline's feature contract. It could support a later anomaly or change-point study that onboards its own signals, which would be detection validation, not RUL validation.
+
+No compatible public RUL dataset for rice-mill machinery was found, so this release reports only the CMAPSS and simulation results above.
+
 ### Run the Backend
 
 ```powershell
@@ -317,6 +387,7 @@ The stream writes new telemetry packets to Firestore and refreshes predictions.
 | `GET` | `/api/machines/{machine_id}/prediction` | Get latest prediction for one machine. |
 | `POST` | `/api/predict/run?machineId={machine_id}` | Run prediction manually. |
 | `GET` | `/api/dashboard/{asset_id}` | Get dashboard data for overall, line, or machine view. |
+| `POST` | `/api/machines/{machine_id}/healthy-reference` | Calibrate the machine's healthy reference from `{start, end}` ISO timestamps of an operator-confirmed healthy period; 422 if the window is too short, rising or shifting. |
 | `POST` | `/api/maintenance/{machine_id}/schedule` | Create a maintenance action (`scheduledFor` as `YYYY-MM-DD`; hour-based RUL only). |
 | `GET` | `/api/maintenance/overview` | Machines with latest prediction, health, recommendation, plus all recorded actions. |
 | `PATCH` | `/api/maintenance/actions/{action_id}/reschedule` | Move a planned action to a different date; records a `rescheduled` event. |
