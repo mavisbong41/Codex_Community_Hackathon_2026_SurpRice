@@ -13,12 +13,13 @@
 
 ## Remaining in Batch 1
 
-- Commit the tested seeder, documentation, and refreshed synthetic demo model; verify the final Git status.
+- None. Batch 1 is complete; Batch 2 has not started.
 
 ## Latest verified commit
 
 - `3373a90` (`fix(ml): split CMAPSS windows by engine and require explicit synthetic data`).
-- `641c89f` (`feat(ml): evaluate CMAPSS models on engine-disjoint partitions`). Seeder and docs are tested and awaiting commit.
+- `641c89f` (`feat(ml): evaluate CMAPSS models on engine-disjoint partitions`).
+- `7e45d37` (`docs(ml): document evaluated data and explicit demo training`).
 
 ## Tests
 
@@ -30,4 +31,4 @@
 
 - NASA's direct archive endpoint stalled. The FD001 training text was obtained from a public mirror and matched byte-for-byte with a second mirror (SHA-256 `963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8`). Raw data is ignored by Git.
 - The official FD001 test trajectories have not been evaluated. FD001 is simulated turbofan data, not rice-factory telemetry; its RUL unit is cycles. The separate CMAPSS artifact is not loaded by the dashboard.
-- Commit the tested final checkpoint, then verify a clean Git status. Do not start Batch 2.
+- Next step in a separate authorized session: decide how to represent cycle-based CMAPSS predictions versus hour-based SME dashboard predictions before any model is deployed to the dashboard. Do not start Batch 2 automatically.
