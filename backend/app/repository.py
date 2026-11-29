@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
 from typing import Any
 
 from google.cloud.firestore_v1 import Query
+from google.cloud.firestore_v1 import ArrayUnion
 
 from .firebase_db import db, doc_to_dict, docs_to_dicts
 from .ml import MODEL_READINESS, MODEL_VERSION, model_status, predict
@@ -276,17 +278,80 @@ def insert_model_run(payload: dict[str, Any]) -> None:
     db().collection("model_runs").document(ts.replace(":", "-")).set(payload)
 
 
+def maintenance_recommendation(prediction: dict) -> dict:
+    value, unit = prediction["rulValue"], prediction["rulUnit"]
+    if unit != "hours" or value is None:
+        return {
+            "priority": "review", "canSchedule": False,
+            "summary": (
+                f"{value} remaining cycles. Review operating rate before choosing a date; "
+                "cycles cannot be converted to hours automatically."
+                if unit == "cycles" else "RUL units are mixed or unavailable; review each machine separately."
+            ),
+        }
+    priority = "critical" if value < 96 else "dueSoon" if value < 180 else "planned"
+    return {
+        "priority": priority, "canSchedule": True,
+        "summary": f"{value} estimated operating hours remain. {prediction['reason']}",
+    }
+
+
+def _maintenance_action(data: dict) -> dict:
+    return {
+        "id": data["id"], "machineId": data["machine_id"],
+        "scheduledFor": data["scheduled_for"], "priority": data["priority"],
+        "action": data["action"], "status": data["status"],
+        "rulValue": data.get("rul_value"), "rulUnit": data.get("rul_unit", "unknown"),
+        "rulBasis": data.get("rul_basis", "legacy_action"), "createdAt": data["created_at"],
+        "updatedAt": data.get("updated_at", data["created_at"]),
+        "completedAt": data.get("completed_at"),
+        "history": data.get("history", []),
+    }
+
+
+def list_maintenance_actions() -> list[dict]:
+    snapshots = db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING).stream()
+    return [_maintenance_action(data) for data in docs_to_dicts(list(snapshots))]
+
+
+def maintenance_overview() -> dict:
+    actions = list_maintenance_actions()
+    machines = []
+    for machine in get_machines():
+        prediction = latest_prediction(machine["id"])
+        health = machine_health(machine["id"])
+        machines.append({
+            "id": machine["id"], "name": machine["name"],
+            "lineId": machine["line_id"], "type": machine["type"],
+            "prediction": prediction, "health": health,
+            "recommendation": maintenance_recommendation(prediction),
+        })
+    return {"machines": machines, "actions": actions}
+
+
+def _validated_date(value: str | None) -> str:
+    if not value or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("scheduledFor must be an ISO date (YYYY-MM-DD)")
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("scheduledFor is not a valid calendar date") from exc
+    return value
+
+
 def schedule_maintenance(machine_id: str, payload: dict) -> dict:
     machine = get_machine(machine_id)
     if not machine:
         raise KeyError(machine_id)
     prediction = latest_prediction(machine_id)
-    if prediction["rulUnit"] != "hours":
+    recommendation = maintenance_recommendation(prediction)
+    if not recommendation["canSchedule"]:
         raise ValueError("Cycle-based RUL cannot be converted to hours or used for time-based scheduling")
-    priority = "critical" if prediction["rulValue"] < 96 else "dueSoon" if prediction["rulValue"] < 180 else "planned"
-    scheduled_for = payload.get("scheduledFor") or utc_now()[:10]
+    priority = recommendation["priority"]
+    scheduled_for = _validated_date(payload.get("scheduledFor") or utc_now()[:10])
     action = payload.get("action") or f"Inspect {machine['name']} based on RUL forecast"
     created_at = utc_now()
+    event = {"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for}
     doc = db().collection("maintenance_actions").document()
     row = {
         "id": doc.id,
@@ -299,7 +364,40 @@ def schedule_maintenance(machine_id: str, payload: dict) -> dict:
         "action": action,
         "status": "planned",
         "created_at": created_at,
+        "updated_at": created_at,
+        "history": [event],
     }
     doc.set(row)
-    return {"id": doc.id, "machineId": machine_id, "scheduledFor": scheduled_for, "priority": priority, "action": action,
-            "rulValue": prediction["rulValue"], "rulUnit": prediction["rulUnit"], "rulBasis": prediction["rulBasis"]}
+    return _maintenance_action(row)
+
+
+def reschedule_maintenance(action_id: str, scheduled_for: str) -> dict:
+    scheduled_for = _validated_date(scheduled_for)
+    ref = db().collection("maintenance_actions").document(action_id)
+    snapshot = ref.get()
+    if not snapshot.exists:
+        raise KeyError(action_id)
+    action = doc_to_dict(snapshot)
+    if action["status"] != "planned":
+        raise ValueError("Only planned maintenance can be rescheduled")
+    if action["scheduled_for"] == scheduled_for:
+        raise ValueError("Choose a different scheduled date")
+    now = utc_now()
+    event = {"type": "rescheduled", "at": now, "from": action["scheduled_for"], "to": scheduled_for}
+    ref.update({"scheduled_for": scheduled_for, "updated_at": now, "history": ArrayUnion([event])})
+    return _maintenance_action(doc_to_dict(ref.get()))
+
+
+def complete_maintenance(action_id: str, note: str | None = None) -> dict:
+    ref = db().collection("maintenance_actions").document(action_id)
+    snapshot = ref.get()
+    if not snapshot.exists:
+        raise KeyError(action_id)
+    action = doc_to_dict(snapshot)
+    if action["status"] != "planned":
+        raise ValueError("Only planned maintenance can be completed")
+    now = utc_now()
+    event = {"type": "completed", "at": now, "note": (note or "").strip()}
+    ref.update({"status": "completed", "completed_at": now, "updated_at": now,
+                "history": ArrayUnion([event])})
+    return _maintenance_action(doc_to_dict(ref.get()))

@@ -18,6 +18,9 @@ from .repository import (
     latest_prediction,
     latest_model_run,
     machine_health,
+    maintenance_overview,
+    reschedule_maintenance,
+    complete_maintenance,
     schedule_maintenance,
 )
 
@@ -49,6 +52,14 @@ class TelemetryIn(BaseModel):
 class MaintenanceIn(BaseModel):
     scheduledFor: str | None = None
     action: str | None = None
+
+
+class RescheduleIn(BaseModel):
+    scheduledFor: str
+
+
+class CompleteIn(BaseModel):
+    note: str | None = None
 
 
 @app.on_event("startup")
@@ -137,5 +148,30 @@ def maintenance_schedule(machine_id: str, payload: MaintenanceIn) -> dict[str, A
         return schedule_maintenance(machine_id, payload.model_dump())
     except KeyError:
         raise HTTPException(status_code=404, detail="Machine not found") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@app.get("/api/maintenance/overview")
+def maintenance_snapshot() -> dict[str, Any]:
+    return maintenance_overview()
+
+
+@app.patch("/api/maintenance/actions/{action_id}/reschedule")
+def reschedule_action(action_id: str, payload: RescheduleIn) -> dict[str, Any]:
+    try:
+        return reschedule_maintenance(action_id, payload.scheduledFor)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Maintenance action not found") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@app.post("/api/maintenance/actions/{action_id}/complete")
+def complete_action(action_id: str, payload: CompleteIn) -> dict[str, Any]:
+    try:
+        return complete_maintenance(action_id, payload.note)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Maintenance action not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None

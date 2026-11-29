@@ -1,5 +1,14 @@
 # SurpRice improvement progress
 
+## Batch 3 — Prediction-Driven Maintenance Scheduling (in progress)
+
+- Completed: a Firestore-backed maintenance overview combines actual machine predictions, health assessments, unit-aware recommendations, and recorded actions. Planned actions can be scheduled, rescheduled, and completed; each change records an event.
+- Remaining: connect the Maintenance page to these APIs, remove mock actions and simulated controls, label financial assumptions, add UI tests and documentation, then verify the full batch.
+- Latest verified commit: pending for the backend checkpoint.
+- Tests: 26 Python tests passed against an isolated in-memory Firestore substitute, including prediction-to-maintenance lifecycle and cycle-based scheduling rejection.
+- Blockers: no live Firebase credentials are available; backend workflow is verified in isolation. The Windows test environment cannot run FastAPI TestClient's socket transport, so tests call the API handlers directly.
+- Exact next step: commit the verified backend lifecycle, then connect the Maintenance page to its responses.
+
 ## Batch 2 — RUL Unit Standardization (complete)
 
 - Completed: model inference now returns `rulValue`, `rulUnit`, and `rulBasis`; cycle estimates are not clamped or classified with hour thresholds. Unsupported artifact units fail closed.
