@@ -378,13 +378,50 @@ Accelerated laboratory lifetimes (minutes at 10–12 kN) are **not** equivalent 
 - Each recording's features, source file and SHA-256 are stored in Firestore (`bearing_assets/{id}/records`); raw waveforms are not. Inference runs on recordings up to the current one only, and the asset never stores its lifetime or failure time.
 - Replay with `py backend/replay_bearing.py --bearing-dir backend/data/xjtu_sy/extracted/XJTU-SY_Bearing_Datasets/35Hz12kN/Bearing1_3 --asset-id xjtu-bearing1-3 --condition 1 --until 130`. Every response labels the source "Real measured laboratory data — historical replay", not live monitoring.
 
+**Degradation warnings (Batch 5D):** `py backend/bearing_warning_eval.py` writes [warning_evaluation.json](backend/reports/xjtu_sy/warning_evaluation.json). It reuses the cached features; no RUL model is retrained.
+
+- **Detectors.** All causal, using only recordings up to the current one, on HI = worst-axis RMS divided by the median of the bearing's own first 10 recordings:
+  - a sustained threshold: HI ≥ T for m consecutive recordings, with T ∈ {1.5, 2, 3, 4} and m ∈ {1, 3, 5};
+  - a rolling median over 5 recordings ≥ T;
+  - CUSUM on log HI (k ∈ {0.5, 1}, h ∈ {5, 10, 20}).
+
+  Alarms latch until acknowledged.
+- **What can be measured.** XJTU-SY gives each bearing's **experimental failure endpoint**, but **no independently labelled degradation-onset time**. Warnings are therefore scored against the endpoint:
+  - lead time = failure minute minus the first alarm minute;
+  - missed = no alarm before the last recording;
+  - premature (a **proxy**, not a confirmed false alarm) = first alarm in the first half of life;
+  - persistence = the share of recordings since the first alarm in which the condition held.
+- **Selection rule, fixed beforehand.** Minimise missed + premature on the selection bearings; ties go to the larger median lead fraction. The "2× RMS" observation in Batch 5C came from looking at all 15 bearings, so only held-out results count.
+- **Held-out results, leave-one-bearing-out** (select on 14, score the 15th). "HI ≥ 4 for 3 consecutive recordings" was chosen in 14 of 15 folds:
+
+| Held-out outcome | Value |
+|---|---|
+| Warned before failure | 14 of 15 bearings |
+| Missed | 1: Bearing1_4 (cage failure; HI never sustained ≥ 4) |
+| Premature-proxy alerts | 3: Bearing1_2, 2_2 and 3_5 |
+| Median lead | 52 test-minutes (range 8–175) |
+| Median lead as a share of life | 0.19 (about 0.04 in condition 3, e.g. 18 of 2,496 minutes on 3_2) |
+| Median persistence | 1.0 |
+| Missed-rate 95% CI (exact) | 0.2%–31.9% |
+| Premature-rate 95% CI (exact) | 4.3%–48.1% |
+
+- **Leave-one-condition-out** (select on two conditions, test on the third). Missed / premature: condition 1, 1 / 1; condition 2, 0 / 2 (selection there chose HI ≥ 1.5); condition 3, 0 / 1.
+- **Verdict.** The detector gives advance warning on most laboratory bearings, but with only 15 bearings the uncertainty is wide. Lead times are short relative to long lives. One failure mode (a cage failure) was missed, and some alerts fire early. It supports **inspection recommendations**, not dates, deadlines or validated limits.
+
 **Maintenance workflow:**
-- Provisional, documented rules use the vibration health indicator (HI = RMS / own baseline) and the estimate as a fraction of the training bearings' median life:
-  - Critical: HI ≥ 4 or estimate ≤ 10% of median life.
-  - Due soon: HI ≥ 2 or ≤ 25%.
-  - Otherwise: continue monitoring.
-- Insufficient data, an unsupported condition or a missing model returns that status and blocks scheduling.
-- An inspection needs `POST /api/bearing-assets/{id}/inspections` with an operator-chosen date and `operatorConfirmed: true`. It is stored with `date_source: operator_chosen`, and the date is never derived from the RUL estimate. It can then be rescheduled and completed through the existing maintenance endpoints, with history persisted.
+- Recommendations come **only from the vibration evidence** (`degradationEvidence` in the API):
+  - an active provisional warning yields "inspection recommended";
+  - otherwise the advice is to continue monitoring;
+  - insufficient data or a missing detector yields "review".
+
+  The lifetime-baseline estimate never sets priority or a date. The application detector (`backend/models/xjtu_bearing_warning_v1.json`) was selected on the 14 bearings other than the replayed Bearing1_3.
+- The page shows:
+  - the measured healthy-baseline RMS and the latest RMS per axis in g, HI and its trend;
+  - the warning status, first-alarm minute and persistence;
+  - the rule, marked provisional and not a validated operating limit, with its held-out results;
+  - a chart marking the threshold and the first alarm.
+- An inspection needs `POST /api/bearing-assets/{id}/inspections` with an operator-chosen date and `operatorConfirmed: true`. It is allowed with or without a warning (a **manual** inspection), even when no reliable RUL exists. Each action stores its trigger (`vibration_warning` or `manual`), the evidence at scheduling and `date_source: operator_chosen`. It can be rescheduled and completed through the existing endpoints, with history persisted.
+- The age model's output is presented as a **statistical lifetime baseline** (`estimateKind: statistical_lifetime_baseline`, `reliability: unreliable`), not as a vibration-based prediction.
 - Temperature, load, speed and energy are not measured in this dataset and are shown as unavailable.
 
 ### Run the Backend

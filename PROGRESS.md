@@ -1,5 +1,81 @@
 # SurpRice improvement progress
 
+## Batch 5D — Real-data Degradation Detection and Evidence-based Maintenance (complete)
+
+### Scope
+
+- Reused the downloaded XJTU-SY data and the Batch 5C feature cache. No new downloads, no RUL retraining, no deep learning.
+- The CMAPSS and bearing RUL reports are unchanged.
+
+### Warning evaluation (`72f3a3a`)
+
+- `backend/app/bearing_warning.py` and `backend/bearing_warning_eval.py`.
+- Detectors, all causal, on HI = worst-axis RMS divided by the bearing's own first-10 median:
+  - sustained threshold (T 1.5/2/3/4 × m 1/3/5);
+  - rolling median over 5 recordings;
+  - CUSUM on log HI (k 0.5/1 × h 5/10/20).
+  - A test proves online prefix evaluation equals the single-pass result for every configuration.
+- No independent onset labels exist. Warnings are scored against the experimental failure endpoint:
+  - lead time;
+  - missed (no alarm before the last recording);
+  - premature proxy (first alarm in the first half of life);
+  - persistence.
+- Selection rule fixed beforehand. The Batch 5C "2×" observation is acknowledged as not independent.
+- Leave-one-bearing-out, 15 held-out bearings ("HI ≥ 4 for 3 consecutive recordings" chosen in 14 of 15 folds):
+  - warned before failure: 14;
+  - missed: 1 (Bearing1_4, cage failure);
+  - premature-proxy alerts: 3 (1_2, 2_2, 3_5);
+  - median lead 52 test-minutes (8–175); median lead fraction 0.19; median persistence 1.0;
+  - exact 95% CIs: missed rate 0.2–31.9%, premature rate 4.3–48.1%.
+- Leave-one-condition-out, missed/premature:
+  - condition 1: 1/1;
+  - condition 2: 0/2 (HI ≥ 1.5 selected);
+  - condition 3: 0/1.
+- Application detector: `backend/models/xjtu_bearing_warning_v1.json`, selected on the 14 bearings other than Bearing1_3, status provisional.
+
+### Integration (`8a81499`, `8450151`)
+
+- API: `degradationEvidence` returns:
+  - measured baseline RMS per axis (g) and the recordings it uses;
+  - latest RMS and kurtosis, HI and its trend;
+  - warning status, first-alarm minute and persistence;
+  - the rule and its held-out evaluation, flagged provisional and not a validated limit.
+- Recommendations come only from that evidence:
+  - an active warning yields "inspection recommended";
+  - otherwise continue monitoring;
+  - insufficient data or no detector yields review.
+  - The RUL-fraction rules no longer drive anything; Batch 5C constants remain only to reproduce the historical report.
+- Manual inspections are allowed without a warning or a usable RUL. Each action stores its trigger (`vibration_warning` or `manual`), the evidence at scheduling and the operator-chosen date.
+- The age model's output is labelled a statistical lifetime baseline (`estimateKind`, `reliability: unreliable`) and never sets a date.
+- UI:
+  - an evidence card with measured values, the warning status and the held-out summary;
+  - the chart draws the detector threshold and marks the first alarm;
+  - the RUL card is renamed "Statistical lifetime baseline (not a vibration prediction)";
+  - inspection history shows the trigger and the HI at scheduling.
+
+### Verification
+
+- 112 backend tests (101 before), 22 frontend tests. ESLint is clean, and the Vite build passes with the existing chunk warning.
+- Firestore emulator (`demo-surprice-batch5d`), replaying Bearing1_3 over HTTP:
+  - Recording 120: no warning (HI 3.03), no recommendation, manual inspection allowed.
+  - Recording 145: provisional warning since **test-minute 134**, identical to the offline held-out result; persistence 1.0; HI 5.22; inspection recommended.
+  - Browser: the evidence card and chart (threshold and warning labels present) render. A recommended inspection was recorded with an operator date and confirmation, then completed.
+  - Firestore: completed action with `trigger: vibration_warning`, an evidence snapshot (first alarm minute 134, HI 5.2197, detector version) and history `scheduled → completed`.
+  - Rice-machine Batch 3 lifecycle 14/14; maintenance page (12 machines), dashboard degradation and 3D twin unchanged.
+
+### Limitations
+
+- 15 laboratory bearings: wide uncertainty.
+- No independent onset labels, so "premature" is a proxy and some early alerts may be real early defects.
+- Lead times are short relative to long lives (condition 3 about 4% of life).
+- A cage failure was missed.
+- Thresholds are relative to each bearing's own first 10 minutes, so a bearing degraded from the start would not be flagged.
+- Nothing here is a validated operating limit or applies to rice-factory machinery.
+
+### Next step
+
+Stop here; Batch 6A has not been started. Candidates: obtain bearings with independently labelled onsets, or a second run-to-failure dataset, to validate the detector; add kurtosis or envelope-spectrum evidence for cage and inner-race faults.
+
 ## Batch 5C — Real Equipment Data Integration and Actionable Predictive Maintenance (complete)
 
 ### 1. Real equipment dataset (XJTU-SY)
