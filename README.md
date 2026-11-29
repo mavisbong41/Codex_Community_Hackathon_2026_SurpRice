@@ -100,7 +100,7 @@ flowchart LR
 
 ### Factory Health Dashboard
 
-The dashboard displays overall factory, production line, and individual machine health. It includes telemetry charts, RUL countdowns, health scores, anomaly indicators, model readiness, and prediction reasons.
+The dashboard displays overall factory, production line, and individual machine health. It includes telemetry charts, unit-labeled RUL estimates, health scores where available, anomaly indicators, model readiness, and prediction reasons. A cycle-based estimate is displayed as cycles; it is never converted to hours. Mixed-unit line or factory views show no numeric aggregate RUL.
 
 ### Predictive Maintenance Model
 
@@ -122,11 +122,13 @@ The frontend includes AI-oriented planning and advisory views for understanding 
 
 ### Maintenance Scheduling
 
-The maintenance API creates planned actions using prediction results. Priority is derived from RUL:
+The maintenance API creates planned actions for **hour-based** predictions. Priority is derived from hour-based RUL:
 
 - `critical` for high-risk short RUL windows.
 - `dueSoon` for machines that need attention soon.
 - `planned` for regular maintenance windows.
+
+Cycle-based predictions have no validated cycle-to-hour conversion or time-based priority. The scheduling API returns HTTP 422 before writing a maintenance action. The dashboard marks cycle-based health and confidence as uncalibrated rather than applying the hour thresholds.
 
 ## Getting Started
 
@@ -183,7 +185,7 @@ npm run model:train
 py -m unittest discover -s backend/tests -v
 ```
 
-`model:train` defaults to FD001 and fails clearly if the data is absent. It creates a separate `backend/models/cmapss_fd001_regressor.joblib`, [machine-readable metrics](backend/reports/FD001/evaluation.json), [held-out predictions](backend/reports/FD001/test_predictions.csv), and [evaluation plots](backend/reports/FD001/held_out_predictions.png). It does not replace the dashboard's synthetic model because FD001 RUL is in **cycles**, while the current dashboard expects **hours**.
+`model:train` defaults to FD001 and fails clearly if the data is absent. It creates a separate `backend/models/cmapss_fd001_regressor.joblib`, [machine-readable metrics](backend/reports/FD001/evaluation.json), [held-out predictions](backend/reports/FD001/test_predictions.csv), and [evaluation plots](backend/reports/FD001/held_out_predictions.png). It does not replace the dashboard's synthetic demo model because FD001 RUL is in **cycles**; the SME demo model predicts **simulated hours**. Both artifacts declare `targetUnit`.
 
 The 100 run-to-failure FD001 training engines yielded 5,347 overlapping 48-cycle windows (stride 3). A fixed-seed, engine-disjoint split assigned 62 engines / 3,353 windows to training, 16 / 801 to validation, and 22 / 1,193 to held-out testing. Feature extraction uses only each window's own observations; the Ridge scaler fits its training partition. All candidate specifications were fixed before test evaluation. GradientBoostingRegressor remains the candidate model; the test set was not used to select or tune it. The official FD001 *test* trajectories were not used in this internal engine-held-out evaluation.
 
@@ -258,6 +260,8 @@ The stream writes new telemetry packets to Firestore and refreshes predictions.
 | `GET` | `/api/dashboard/{asset_id}` | Get dashboard data for overall, line, or machine view. |
 | `POST` | `/api/maintenance/{machine_id}/schedule` | Create a maintenance action. |
 
+Prediction responses use `rulValue`, `rulUnit` (`hours`, `cycles`, or `mixed` for an aggregate), and `rulBasis` (`synthetic_demo`, `cmapss_fd001`, `heuristic_demo`, or `legacy_hours`). `rulValue` is `null` when units are mixed. Model validation returns `mae`, `rmse`, `r2`, and `unit`; mismatched or legacy prediction basis hides validation numbers. There is no implicit cycle/hour conversion.
+
 ## Firestore Data Model
 
 ```text
@@ -273,6 +277,8 @@ Firestore
 └── model_runs
     └── {timestamp}
 ```
+
+New Firestore prediction documents store `rul_value`, `rul_unit`, and `rul_basis`; maintenance actions store the same metadata at scheduling time. Model-run records store `metric_unit` and the model's RUL unit and basis. Older documents with the explicitly named `rul_hours` field are read as `legacy_hours`; they are not treated as cycle estimates. Invalid or conflicting stored units fail closed.
 
 ## Project Structure
 

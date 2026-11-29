@@ -44,3 +44,12 @@ py backend\sensor_stream.py --interval 5
 Place NASA `CMAPSSData.zip` or unmodified `train_FD001.txt` under `backend/data/`, then run `py backend/train_model.py --dataset cmapss`. The committed [FD001 report](reports/FD001/evaluation.json) gives exact engine IDs, window counts, source hash, fixed model comparisons, and split method. Its plots are in `reports/FD001/`. Tests: `py -m unittest discover -s backend/tests -v`.
 
 The FD001 internal held-out test has 22 engines / 1,193 windows. GradientBoostingRegressor: MAE 22.78 cycles, RMSE 30.75 cycles, R² 0.680. The median and Ridge baselines are reported alongside it. This is an evaluation on simulated turbofan trajectories; it does not validate hour-based predictions for rice machinery. The official FD001 test trajectories are not included in this internal split.
+
+## RUL unit contract
+
+- Model artifacts declare `targetUnit`: `cycles` for FD001 or `simulated_hours` for the SME demo. Inference returns `rulValue`, `rulUnit` (`cycles` or `hours`), and `rulBasis`; unknown artifact units raise an error.
+- Firestore predictions store `rul_value`, `rul_unit`, and `rul_basis`. The API returns the same information in camel case. Legacy `rul_hours` documents are read as hours only. Model-run validation metrics carry `metric_unit`.
+- Cycle-based predictions do not use the demo's hour thresholds, health score, or confidence. Mixed-unit aggregates have no numeric RUL. The maintenance endpoint accepts hour-based RUL only; cycles return HTTP 422 without writing a schedule.
+- The static digital-twin prediction overlay is labeled as a visual demo. The maintenance page still contains static demonstration data; it does not read cycle-based predictions or make a cycle-to-hour conversion.
+
+Run `py -m unittest discover -s backend/tests -v`, `node --test src/services/rulUnits.test.js`, `npm run lint`, and `npm run build` to verify the unit contract and frontend.
