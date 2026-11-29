@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
 import random
 import sys
@@ -15,10 +16,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.app.ml import FEATURE_NAMES, MODEL_DIR, MODEL_PATH, MODEL_VERSION, TYPE_CODE, build_features
-from backend.app.repository import insert_model_run
+from backend.evaluation import evaluate, save_evaluation
 
 DATA_DIR = ROOT / "backend" / "data"
 CMAPSS_ZIP = DATA_DIR / "CMAPSSData.zip"
+CMAPSS_TXT = DATA_DIR / "train_FD001.txt"
+CMAPSS_MODEL_PATH = MODEL_DIR / "cmapss_fd001_regressor.joblib"
 DATASET_NAME = "NASA CMAPSS FD001"
 RANDOM_SEED = 17
 
@@ -89,17 +92,21 @@ def _sensor_row_to_telemetry(values: list[float]) -> dict:
 
 
 def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, np.ndarray, str]:
-    if not CMAPSS_ZIP.exists():
+    if not CMAPSS_ZIP.exists() and not CMAPSS_TXT.exists():
         raise FileNotFoundError(
-            f"CMAPSS dataset not found at {CMAPSS_ZIP}. "
+            f"CMAPSS dataset not found at {CMAPSS_ZIP} or {CMAPSS_TXT}. "
             "Place the official CMAPSSData.zip there, or explicitly pass --dataset synthetic."
         )
 
-    with zipfile.ZipFile(CMAPSS_ZIP) as zf:
-        candidates = [name for name in zf.namelist() if name.endswith("train_FD001.txt")]
-        if not candidates:
-            raise ValueError("CMAPSS archive has no train_FD001.txt")
-        raw = zf.read(candidates[0]).decode("utf-8", errors="ignore").splitlines()
+    if CMAPSS_ZIP.exists():
+        with zipfile.ZipFile(CMAPSS_ZIP) as zf:
+            candidates = [name for name in zf.namelist() if name.endswith("train_FD001.txt")]
+            if not candidates:
+                raise ValueError("CMAPSS archive has no train_FD001.txt")
+            source_bytes = zf.read(candidates[0])
+    else:
+        source_bytes = CMAPSS_TXT.read_bytes()
+    raw = source_bytes.decode("utf-8", errors="strict").splitlines()
 
     by_engine: dict[int, list[tuple[int, list[float]]]] = {}
     for line in raw:
@@ -119,16 +126,16 @@ def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, np.nd
         sequence = sorted(sequence, key=lambda item: item[0])
         max_cycle = sequence[-1][0]
         machine_type = machine_types[engine_id % len(machine_types)]
-        for idx in range(window, len(sequence), 3):
+        for idx in range(window, len(sequence) + 1, 3):
             rows = [_sensor_row_to_telemetry(sensors) for _, sensors in sequence[idx - window : idx]]
             features = build_features(rows, machine_type)
-            rul = max(12.0, float(max_cycle - sequence[idx - 1][0]))
+            rul = max(0.0, float(max_cycle - sequence[idx - 1][0]))
             xs.append([float(features[name]) for name in FEATURE_NAMES])
             ys.append(rul)
             groups.append(engine_id)
 
-    if len(xs) < 100 or len(set(groups)) < 3:
-        raise ValueError("CMAPSS FD001 needs at least 100 windows from 3 engines")
+    if len(xs) < 100 or len(set(groups)) < 6:
+        raise ValueError("CMAPSS FD001 needs at least 100 windows from 6 engines")
     return (
         np.asarray(xs, dtype=float),
         np.asarray(ys, dtype=float),
@@ -180,8 +187,6 @@ def split_by_engine(x: np.ndarray, y: np.ndarray, groups: np.ndarray):
 def train(dataset: str = "cmapss") -> dict:
     try:
         import joblib
-        from sklearn.ensemble import GradientBoostingRegressor
-        from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
     except ImportError as exc:
         raise SystemExit(
             "Training requires scikit-learn and joblib. Run: py -m pip install -r backend\\requirements.txt"
@@ -193,56 +198,56 @@ def train(dataset: str = "cmapss") -> dict:
         x, y, groups, dataset_name = make_generated_dataset()
     else:
         raise ValueError(f"Unknown dataset: {dataset}")
-    train_idx, test_idx = split_by_engine(x, y, groups)
-    x_train, x_test = x[train_idx], x[test_idx]
-    y_train, y_test = y[train_idx], y[test_idx]
-    model = GradientBoostingRegressor(
-        n_estimators=260,
-        learning_rate=0.045,
-        max_depth=3,
-        random_state=RANDOM_SEED,
-        loss="squared_error",
+    if dataset == "cmapss":
+        if CMAPSS_ZIP.exists():
+            with zipfile.ZipFile(CMAPSS_ZIP) as zf:
+                member = next(name for name in zf.namelist() if name.endswith("train_FD001.txt"))
+                source_bytes = zf.read(member)
+        else:
+            source_bytes = CMAPSS_TXT.read_bytes()
+    else:
+        source_bytes = Path(__file__).read_bytes()
+    source_sha256 = hashlib.sha256(source_bytes).hexdigest()
+    target_unit = "cycles" if dataset == "cmapss" else "simulated_hours"
+    model, report, train_val_idx, test_idx, preds = evaluate(
+        x, y, groups, dataset_name, target_unit, source_sha256
     )
-    model.fit(x_train, y_train)
-    preds = model.predict(x_test)
-    metrics = {
-        "maeHours": float(mean_absolute_error(y_test, preds)),
-        "rmseHours": float(mean_squared_error(y_test, preds) ** 0.5),
-        "r2": float(r2_score(y_test, preds)),
-    }
+    report["sourceUrl"] = (
+        "https://data.nasa.gov/docs/legacy/CMAPSSData.zip" if dataset == "cmapss" and CMAPSS_ZIP.exists()
+        else "https://github.com/DemetraAS/C-MAPSS/blob/main/train_FD001.txt" if dataset == "cmapss"
+        else "generated locally by backend/train_model.py"
+    )
+    report["windowCycles"] = 48 if dataset == "cmapss" else None
+    report["windowStrideCycles"] = 3 if dataset == "cmapss" else None
+    report["features"] = FEATURE_NAMES
+    if dataset == "cmapss":
+        report["limitation"] = (
+            "FD001 is simulated turbofan data, not rice-factory telemetry. Its anonymized sensors are "
+            "mapped to illustrative factory-style channels; RUL is measured in cycles, not hours. "
+            "The 100 FD001 training trajectories are split internally; the official FD001 test trajectories "
+            "are not used. This model is saved separately and is not loaded by the current dashboard API."
+        )
+    result = report["comparison"]["GradientBoostingRegressor"]["test"]
+    metric_suffix = "Cycles" if dataset == "cmapss" else "Hours"
+    metrics = {f"mae{metric_suffix}": result["mae"], f"rmse{metric_suffix}": result["rmse"], "r2": result["r2"]}
+    output_dir = ROOT / "backend" / "reports" / ("FD001" if dataset == "cmapss" else "synthetic")
+    save_evaluation(report, y[test_idx], preds, output_dir)
+    model_path = CMAPSS_MODEL_PATH if dataset == "cmapss" else MODEL_PATH
     artifact = {
         "version": MODEL_VERSION,
         "model": model,
         "featureNames": FEATURE_NAMES,
         "featureImportances": model.feature_importances_.tolist(),
-        "featureMeans": {name: float(x_train[:, i].mean()) for i, name in enumerate(FEATURE_NAMES)},
+        "featureMeans": {name: float(x[train_val_idx, i].mean()) for i, name in enumerate(FEATURE_NAMES)},
         "metrics": metrics,
         "dataset": dataset_name,
-        "split": {
-            "method": "GroupShuffleSplit by engine ID (22% held-out engines)",
-            "seed": RANDOM_SEED,
-            "trainWindows": len(train_idx),
-            "testWindows": len(test_idx),
-            "trainEngines": len(np.unique(groups[train_idx])),
-            "testEngines": len(np.unique(groups[test_idx])),
-        },
+        "targetUnit": target_unit,
+        "evaluation": report,
         "trainedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "typeCode": TYPE_CODE,
     }
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    joblib.dump(artifact, MODEL_PATH)
-
-    insert_model_run(
-        {
-            "ts": artifact["trainedAt"],
-            "model_name": "GradientBoostingRegressor",
-            "dataset": dataset_name,
-            "mae_hours": metrics["maeHours"],
-            "rmse_hours": metrics["rmseHours"],
-            "r2": metrics["r2"],
-            "notes": f"Trained on {dataset_name}. Noise handling is applied before feature extraction.",
-        }
-    )
+    joblib.dump(artifact, model_path)
     return artifact
 
 
@@ -252,10 +257,14 @@ def main() -> None:
     args = parser.parse_args()
     artifact = train(dataset=args.dataset)
     metrics = artifact["metrics"]
+    unit = artifact["targetUnit"]
+    path = CMAPSS_MODEL_PATH if args.dataset == "cmapss" else MODEL_PATH
+    metric_suffix = "Cycles" if args.dataset == "cmapss" else "Hours"
     print(
         "Trained "
-        f"{artifact['version']} -> {MODEL_PATH} "
-        f"(MAE {metrics['maeHours']:.1f}h, RMSE {metrics['rmseHours']:.1f}h, R2 {metrics['r2']:.2f})"
+        f"{artifact['version']} -> {path} "
+        f"(MAE {metrics[f'mae{metric_suffix}']:.1f} {unit}, "
+        f"RMSE {metrics[f'rmse{metric_suffix}']:.1f} {unit}, R2 {metrics['r2']:.2f})"
     )
 
 

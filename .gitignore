@@ -16,6 +16,9 @@ dist-ssr
 firebase-service-account*.json
 serviceAccountKey.json
 *.firebase.json
+backend/data/
+.venv/
+.mplcache/
 
 # Editor directories and files
 .vscode/*

@@ -1,0 +1,189 @@
+{
+  "dataset": "NASA CMAPSS FD001 turbofan degradation benchmark mapped to SME machine telemetry features",
+  "sourceSha256": "963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8",
+  "targetUnit": "cycles",
+  "totalWindows": 5347,
+  "totalEngines": 100,
+  "split": "GroupShuffleSplit by engine ID: 22% test engines, then 20% of remaining engines for validation",
+  "seed": 17,
+  "software": {
+    "numpy": "2.3.5",
+    "scikitLearn": "1.7.2"
+  },
+  "partitions": {
+    "train": {
+      "windows": 3353,
+      "engines": 62,
+      "engineIds": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        11,
+        12,
+        13,
+        14,
+        16,
+        18,
+        20,
+        21,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        31,
+        32,
+        33,
+        37,
+        39,
+        40,
+        42,
+        43,
+        45,
+        47,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        58,
+        59,
+        60,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        69,
+        73,
+        75,
+        78,
+        80,
+        82,
+        83,
+        84,
+        85,
+        86,
+        89,
+        90,
+        96,
+        97,
+        99,
+        100
+      ]
+    },
+    "validation": {
+      "windows": 801,
+      "engines": 16,
+      "engineIds": [
+        9,
+        22,
+        30,
+        36,
+        44,
+        46,
+        49,
+        56,
+        57,
+        65,
+        70,
+        76,
+        87,
+        91,
+        92,
+        98
+      ]
+    },
+    "test": {
+      "windows": 1193,
+      "engines": 22,
+      "engineIds": [
+        5,
+        10,
+        15,
+        17,
+        19,
+        29,
+        34,
+        35,
+        38,
+        41,
+        48,
+        61,
+        71,
+        72,
+        74,
+        77,
+        79,
+        81,
+        88,
+        93,
+        94,
+        95
+      ]
+    }
+  },
+  "comparison": {
+    "Median baseline": {
+      "validation": {
+        "mae": 47.674157303370784,
+        "rmse": 60.63594521968091,
+        "r2": -0.0033752951992271907
+      },
+      "test": {
+        "mae": 45.16010058675608,
+        "rmse": 54.70973470278349,
+        "r2": -0.012541643739260477
+      }
+    },
+    "Ridge baseline": {
+      "validation": {
+        "mae": 30.33778362102564,
+        "rmse": 40.53041568406861,
+        "r2": 0.5517036367073767
+      },
+      "test": {
+        "mae": 23.71300196638416,
+        "rmse": 30.784384724566177,
+        "r2": 0.6794139414148709
+      }
+    },
+    "GradientBoostingRegressor": {
+      "validation": {
+        "mae": 26.882339158945122,
+        "rmse": 37.016395875611785,
+        "r2": 0.6260690936946585
+      },
+      "test": {
+        "mae": 22.77942497582074,
+        "rmse": 30.752739813381204,
+        "r2": 0.6800726976765884
+      }
+    }
+  },
+  "selectionPolicy": "Fixed GradientBoostingRegressor is the evaluated candidate; held-out test metrics do not select or tune a model.",
+  "preprocessing": "Window-local missing fill, clipping, and smoothing; Ridge scaling fits only on its training partition.",
+  "sourceUrl": "https://github.com/DemetraAS/C-MAPSS/blob/main/train_FD001.txt",
+  "windowCycles": 48,
+  "windowStrideCycles": 3,
+  "features": [
+    "avg_temp",
+    "max_temp",
+    "avg_vibration",
+    "max_vibration",
+    "vibration_slope",
+    "temp_slope",
+    "load_variance",
+    "energy_delta",
+    "recent_anomalies",
+    "machine_type_code"
+  ],
+  "limitation": "FD001 is simulated turbofan data, not rice-factory telemetry. Its anonymized sensors are mapped to illustrative factory-style channels; RUL is measured in cycles, not hours. The 100 FD001 training trajectories are split internally; the official FD001 test trajectories are not used. This model is saved separately and is not loaded by the current dashboard API."
+}

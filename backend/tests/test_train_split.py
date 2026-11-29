@@ -21,8 +21,9 @@ class GroupedSplitTests(unittest.TestCase):
         np.testing.assert_array_equal(test_idx, repeated_test)
 
     def test_missing_cmapss_is_reported_instead_of_substituted(self):
-        with patch("backend.train_model.CMAPSS_ZIP") as dataset_path:
+        with patch("backend.train_model.CMAPSS_ZIP") as dataset_path, patch("backend.train_model.CMAPSS_TXT") as text_path:
             dataset_path.exists.return_value = False
+            text_path.exists.return_value = False
             with self.assertRaisesRegex(FileNotFoundError, "--dataset synthetic"):
                 make_cmapss_dataset()
 
