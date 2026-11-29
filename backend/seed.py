@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from backend.app.firebase_db import reset_collection, reset_subcollection
-from backend.app.ml import load_artifact
+from backend.app.ml import artifact_unit, load_artifact
 from backend.app.repository import compute_prediction, insert_model_run, insert_telemetry, upsert_machine
 
 random.seed(42)
@@ -78,6 +78,9 @@ def main() -> None:
             "No dashboard model found. Run 'npm run model:train:synthetic' explicitly "
             "before seeding the demo, or supply a compatible deployed model."
         )
+    unit, basis = artifact_unit(artifact)
+    if unit != "hours":
+        raise RuntimeError("The factory demo requires an hour-based model; CMAPSS cycle estimates cannot be seeded as hours")
     metrics = artifact["metrics"]
     start = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(minutes=149)
     for machine_id, *_ in MACHINES:
@@ -119,6 +122,11 @@ def main() -> None:
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "model_name": "GradientBoostingRegressor",
             "dataset": artifact["dataset"],
+            "rul_unit": unit,
+            "rul_basis": basis,
+            "metric_unit": unit,
+            "mae_value": metrics["maeHours"],
+            "rmse_value": metrics["rmseHours"],
             "mae_hours": metrics["maeHours"],
             "rmse_hours": metrics["rmseHours"],
             "r2": metrics["r2"],

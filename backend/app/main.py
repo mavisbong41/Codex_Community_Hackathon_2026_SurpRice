@@ -137,3 +137,5 @@ def maintenance_schedule(machine_id: str, payload: MaintenanceIn) -> dict[str, A
         return schedule_maintenance(machine_id, payload.model_dump())
     except KeyError:
         raise HTTPException(status_code=404, detail="Machine not found") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None

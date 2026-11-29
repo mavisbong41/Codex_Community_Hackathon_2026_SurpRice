@@ -3,9 +3,10 @@
 ## Batch 2 — RUL Unit Standardization (in progress)
 
 - Completed: model inference now returns `rulValue`, `rulUnit`, and `rulBasis`; cycle estimates are not clamped or classified with hour thresholds. Unsupported artifact units fail closed.
-- Remaining: persist unit metadata in Firestore/API, guard maintenance, update UI displays and documentation, run full tests and build.
-- Latest verified Batch 1 commit: `0edd72b` (`docs(progress): record Batch 1 completion and next step`).
-- Tests at this checkpoint: 11 Python tests passed. Next: commit this core model-unit change, then update the persistence/API boundary.
+- Completed: Firestore prediction and maintenance records now carry RUL unit and basis; APIs return them. Mixed-unit aggregates do not compare numeric RUL. Cycle-based maintenance scheduling returns 422 before writing.
+- Remaining: update UI displays and documentation, run full tests and frontend build.
+- Latest verified commit: `4c4f1b0` (`fix(ml): preserve RUL units in model predictions`).
+- Tests at this checkpoint: 21 Python tests passed. Next: commit the persistence/API guard, then update the UI.
 
 ## Completed
 

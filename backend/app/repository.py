@@ -29,10 +29,12 @@ def _time_label(value: str | None) -> str:
 
 def _prediction_payload(result: dict[str, Any]) -> dict[str, Any]:
     return {
-        "rul_hours": int(result["rulHours"]),
-        "health_score": int(result["healthScore"]),
+        "rul_value": int(result["rulValue"]),
+        "rul_unit": result["rulUnit"],
+        "rul_basis": result["rulBasis"],
+        "health_score": result["healthScore"],
         "state": result["state"],
-        "confidence": int(result["confidence"]),
+        "confidence": result["confidence"],
         "change_point": result["changePoint"],
         "reason": result["reason"],
         "factors_json": result["factorsJson"],
@@ -94,7 +96,7 @@ def compute_prediction(machine_id: str) -> dict:
     rows = get_telemetry(machine_id, 90)
     result = predict(machine, rows)
     ts = utc_now()
-    status = "emergency" if result["state"] == "Impaired" else "warning" if result["state"] == "Watch" else "normal"
+    status = _status_from_state(result["state"])
     _machine_ref(machine_id).collection("predictions").document(ts.replace(":", "-")).set(
         {"machine_id": machine_id, "ts": ts, **_prediction_payload(result)}
     )
@@ -113,8 +115,24 @@ def latest_prediction(machine_id: str) -> dict:
     if not snapshots:
         return compute_prediction(machine_id)
     data = docs_to_dicts(snapshots)[0]
+    return decode_prediction(data)
+
+
+def decode_prediction(data: dict) -> dict:
+    if "rul_unit" in data:
+        unit = data["rul_unit"]
+        value = data["rul_value"]
+        basis = data["rul_basis"]
+        if unit not in ("hours", "cycles") or (unit == "cycles" and "rul_hours" in data):
+            raise ValueError("Invalid stored RUL unit or conflicting hour value")
+    elif "rul_hours" in data:
+        unit, value, basis = "hours", data["rul_hours"], "legacy_hours"
+    else:
+        raise ValueError("Stored prediction has no RUL unit metadata")
     return {
-        "rulHours": data["rul_hours"],
+        "rulValue": value,
+        "rulUnit": unit,
+        "rulBasis": basis,
         "healthScore": data["health_score"],
         "state": data["state"],
         "confidence": data["confidence"],
@@ -125,6 +143,10 @@ def latest_prediction(machine_id: str) -> dict:
     }
 
 
+def _status_from_state(state: str) -> str:
+    return "emergency" if state == "Impaired" else "warning" if state == "Watch" else "unrated" if state in ("Uncalibrated", "Mixed units") else "normal"
+
+
 def machine_health(machine_id: str) -> dict:
     machine = get_machine(machine_id)
     if not machine:
@@ -132,8 +154,9 @@ def machine_health(machine_id: str) -> dict:
     telemetry = get_telemetry(machine_id, 60)
     prediction = latest_prediction(machine_id)
     latest = telemetry[-1] if telemetry else {}
-    status = "emergency" if prediction["state"] == "Impaired" else "warning" if prediction["state"] == "Watch" else "normal"
-    metrics = [max(0, min(100, prediction["healthScore"] + offset)) for offset in [-5, -3, -2, 0, -1, 1, 0]]
+    status = _status_from_state(prediction["state"])
+    score = prediction["healthScore"]
+    metrics = [max(0, min(100, score + offset)) for offset in [-5, -3, -2, 0, -1, 1, 0]] if score is not None else [None] * 7
     speed_unit = "m/s" if machine["type"] == "conveyor" else "boxes/min" if machine["type"] == "palletize" else "kg/h"
     return {
         "id": machine_id,
@@ -154,8 +177,8 @@ def aggregate_line(line_id: str) -> dict:
     health = [machine_health(m["id"]) for m in machines]
     if not health:
         raise KeyError(line_id)
-    score = round(sum(item["healthScore"] for item in health) / len(health))
-    status = "emergency" if any(h["status"] == "emergency" for h in health) else "warning" if any(h["status"] == "warning" for h in health) else "normal"
+    score = round(sum(item["healthScore"] for item in health) / len(health)) if all(item["healthScore"] is not None for item in health) else None
+    status = "emergency" if any(h["status"] == "emergency" for h in health) else "warning" if any(h["status"] == "warning" for h in health) else "unrated" if any(h["status"] == "unrated" for h in health) else "normal"
     avg_temp = sum(float(h["temp"].replace("°C", "")) for h in health) / len(health)
     avg_vib = sum(float(h["vibration"].split()[0]) for h in health) / len(health)
     return {
@@ -166,15 +189,15 @@ def aggregate_line(line_id: str) -> dict:
         "speed": f"{sum(float(h['speed'].split()[0]) for h in health):.0f} kg/h",
         "vibration": f"{avg_vib:.1f} mm/s",
         "healthScore": score,
-        "metrics": [round(sum(h["metrics"][i] for h in health) / len(health)) for i in range(7)],
+        "metrics": [round(sum(h["metrics"][i] for h in health) / len(health)) for i in range(7)] if score is not None else [None] * 7,
         "alertCount": sum(1 for h in health if h["status"] != "normal"),
     }
 
 
 def aggregate_overall() -> dict:
     lines = [aggregate_line(line_id) for line_id in LINE_IDS]
-    score = round(sum(line["healthScore"] for line in lines) / len(lines))
-    status = "emergency" if any(line["status"] == "emergency" for line in lines) else "warning" if any(line["status"] == "warning" for line in lines) else "normal"
+    score = round(sum(line["healthScore"] for line in lines) / len(lines)) if all(line["healthScore"] is not None for line in lines) else None
+    status = "emergency" if any(line["status"] == "emergency" for line in lines) else "warning" if any(line["status"] == "warning" for line in lines) else "unrated" if any(line["status"] == "unrated" for line in lines) else "normal"
     return {
         "id": "overall",
         "name": "Overall Factory",
@@ -183,7 +206,7 @@ def aggregate_overall() -> dict:
         "speed": "11.1k kg/h",
         "vibration": f"{sum(float(line['vibration'].split()[0]) for line in lines) / len(lines):.1f} mm/s",
         "healthScore": score,
-        "metrics": [round(sum(line["metrics"][i] for line in lines) / len(lines)) for i in range(7)],
+        "metrics": [round(sum(line["metrics"][i] for line in lines) / len(lines)) for i in range(7)] if score is not None else [None] * 7,
         "alertCount": sum(line["alertCount"] for line in lines),
     }
 
@@ -199,31 +222,52 @@ def asset_health(asset_id: str) -> dict:
 def asset_prediction(asset_id: str) -> dict:
     if asset_id == "overall":
         line_predictions = [asset_prediction(line_id) for line_id in LINE_IDS]
-        worst = min(line_predictions, key=lambda item: item["rulHours"])
+        worst = _least_rul(line_predictions)
         return {**worst, "reason": f"Factory risk is led by {worst['source']}."}
     if asset_id in LINE_IDS:
         machines = [m for m in get_machines() if m["line_id"] == asset_id]
         predictions = [{**latest_prediction(m["id"]), "source": m["name"]} for m in machines]
-        return min(predictions, key=lambda item: item["rulHours"])
+        return _least_rul(predictions)
     return {**latest_prediction(asset_id), "source": get_machine(asset_id)["name"]}
 
 
+def _least_rul(predictions: list[dict]) -> dict:
+    units = {item["rulUnit"] for item in predictions}
+    if len(units) != 1 or "mixed" in units:
+        return {
+            "rulValue": None, "rulUnit": "mixed", "rulBasis": "mixed",
+            "healthScore": None, "state": "Mixed units", "confidence": None,
+            "changePoint": "None", "reason": "Cannot compare remaining cycles with remaining hours.",
+            "topFactors": [], "modelVersion": "mixed", "source": "assets with mixed RUL units",
+        }
+    return min(predictions, key=lambda item: item["rulValue"])
+
+
 def dashboard(asset_id: str) -> dict:
+    model_status()  # Refresh model metadata even when predictions were read from Firestore.
     if asset_id in LINE_IDS or asset_id == "overall":
         telemetry_source = f"{asset_id}-palletize" if asset_id != "overall" else "line3-palletize"
     else:
         telemetry_source = asset_id
+    prediction = asset_prediction(asset_id)
+    readiness = dict(MODEL_READINESS)
+    if prediction["rulUnit"] != readiness["rulUnit"]:
+        readiness.update({"rulUnit": prediction["rulUnit"], "rulBasis": prediction["rulBasis"],
+                          "validation": {"mae": None, "rmse": None, "r2": None, "unit": None}})
     return {
         "asset": asset_health(asset_id),
         "telemetry": get_telemetry(telemetry_source, 60),
-        "prediction": asset_prediction(asset_id),
-        "modelReadiness": MODEL_READINESS,
+        "prediction": prediction,
+        "modelReadiness": readiness,
     }
 
 
 def latest_model_run() -> dict:
     snapshots = list(db().collection("model_runs").order_by("ts", direction=Query.DESCENDING).limit(1).stream())
     run = docs_to_dicts(snapshots)[0] if snapshots else None
+    if run and "metric_unit" not in run and "mae_hours" in run:
+        run = {**run, "metric_unit": "hours", "rul_unit": "hours", "rul_basis": "legacy_hours",
+               "mae_value": run["mae_hours"], "rmse_value": run["rmse_hours"]}
     return {"status": model_status(), "latestRun": run}
 
 
@@ -237,7 +281,9 @@ def schedule_maintenance(machine_id: str, payload: dict) -> dict:
     if not machine:
         raise KeyError(machine_id)
     prediction = latest_prediction(machine_id)
-    priority = "critical" if prediction["rulHours"] < 96 else "dueSoon" if prediction["rulHours"] < 180 else "planned"
+    if prediction["rulUnit"] != "hours":
+        raise ValueError("Cycle-based RUL cannot be converted to hours or used for time-based scheduling")
+    priority = "critical" if prediction["rulValue"] < 96 else "dueSoon" if prediction["rulValue"] < 180 else "planned"
     scheduled_for = payload.get("scheduledFor") or utc_now()[:10]
     action = payload.get("action") or f"Inspect {machine['name']} based on RUL forecast"
     created_at = utc_now()
@@ -247,9 +293,13 @@ def schedule_maintenance(machine_id: str, payload: dict) -> dict:
         "machine_id": machine_id,
         "scheduled_for": scheduled_for,
         "priority": priority,
+        "rul_value": prediction["rulValue"],
+        "rul_unit": prediction["rulUnit"],
+        "rul_basis": prediction["rulBasis"],
         "action": action,
         "status": "planned",
         "created_at": created_at,
     }
     doc.set(row)
-    return {"id": doc.id, "machineId": machine_id, "scheduledFor": scheduled_for, "priority": priority, "action": action}
+    return {"id": doc.id, "machineId": machine_id, "scheduledFor": scheduled_for, "priority": priority, "action": action,
+            "rulValue": prediction["rulValue"], "rulUnit": prediction["rulUnit"], "rulBasis": prediction["rulBasis"]}

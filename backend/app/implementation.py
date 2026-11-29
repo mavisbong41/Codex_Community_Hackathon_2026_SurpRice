@@ -10,7 +10,7 @@ EDGE_STATUS = {
     "localRules": [
         "Run the same missing-value fill, MAD clipping and rolling median filters before inference",
         "Trigger a local warning when vibration slope or temperature slope crosses the trained threshold",
-        "Block escalation to surge mode when RUL is below 96 hours or repeated anomalies appear",
+        "For hour-based predictions only, block escalation to surge mode below 96 hours; cycle predictions require manual review",
     ],
     "outageToleranceHours": 24,
     "judgeConcernAddressed": "Rural factories can keep detecting high-risk failures locally when connectivity is unstable.",
