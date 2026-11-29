@@ -1,0 +1,1248 @@
+{
+  "dataset": "XJTU-SY rolling element bearing accelerated life tests (15 LDK UER204 bearings, 3 conditions)",
+  "citation": "B. Wang, Y. Lei, N. Li, N. Li, IEEE Trans. Reliability 69(1):401-412, 2020, DOI 10.1109/TR.2018.2882682; Y. Lei et al., J. Mech. Eng. 55(16), 2019, DOI 10.3901/JME.2019.16.001",
+  "measurement": {
+    "samplingHz": 25600,
+    "samplesPerRecord": 32768,
+    "recordIntervalMinutes": 1,
+    "unit": "g",
+    "channels": [
+      "horizontal",
+      "vertical"
+    ],
+    "sensor": "PCB 352C33 accelerometers"
+  },
+  "operatingConditions": {
+    "1": {
+      "rpm": 2100,
+      "shaftHz": 35.0,
+      "radialLoadKN": 12.0
+    },
+    "2": {
+      "rpm": 2250,
+      "shaftHz": 37.5,
+      "radialLoadKN": 11.0
+    },
+    "3": {
+      "rpm": 2400,
+      "shaftHz": 40.0,
+      "radialLoadKN": 10.0
+    }
+  },
+  "bearings": {
+    "Bearing1_1": {
+      "condition": 1,
+      "recordings": 123,
+      "usableRecordings": 123,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "02db4f2468f7523b2ff7058ad297039345644522af8a6cee1430e0c9e35766f1"
+    },
+    "Bearing1_2": {
+      "condition": 1,
+      "recordings": 161,
+      "usableRecordings": 161,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "f04b120fc9c5372175f0469531b8685e3455efb15319b04a6bb4fbf94d87646b"
+    },
+    "Bearing1_3": {
+      "condition": 1,
+      "recordings": 158,
+      "usableRecordings": 158,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "b014a423983c3af6a8db0d63bceb325686f89b1eaf17842448802fbd69f48be3"
+    },
+    "Bearing1_4": {
+      "condition": 1,
+      "recordings": 122,
+      "usableRecordings": 122,
+      "excludedRecordings": {},
+      "failure": "cage",
+      "manifestSha256": "73f86247bf992fb0c579208fcd0f5a4076cc27b6f6398b2ecbd82734910b0000"
+    },
+    "Bearing1_5": {
+      "condition": 1,
+      "recordings": 52,
+      "usableRecordings": 52,
+      "excludedRecordings": {},
+      "failure": "inner and outer race",
+      "manifestSha256": "d8c8ad5cbd324a138be7a2f5c60a5bcb5b3f0344f368985e1345f788b483bb9e"
+    },
+    "Bearing2_1": {
+      "condition": 2,
+      "recordings": 491,
+      "usableRecordings": 491,
+      "excludedRecordings": {},
+      "failure": "inner race",
+      "manifestSha256": "f87fc60498b6e7599994647166d38cbc8e8c5f3b433bef5d52385b2f207d425d"
+    },
+    "Bearing2_2": {
+      "condition": 2,
+      "recordings": 161,
+      "usableRecordings": 161,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "ad1f63ce7f9e365325b963d8f4bb6d1a36f7e8f0e64d3c8e95fccd73db0856aa"
+    },
+    "Bearing2_3": {
+      "condition": 2,
+      "recordings": 533,
+      "usableRecordings": 533,
+      "excludedRecordings": {},
+      "failure": "cage",
+      "manifestSha256": "89cf4f00da3a7b18e8419a4074ca0efb64bd39576abbb97f78c7da9e548d61cb"
+    },
+    "Bearing2_4": {
+      "condition": 2,
+      "recordings": 42,
+      "usableRecordings": 42,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "e2b168be21e96476aec8aaa802d5af2daf7aecb532104c7fbcc9d0703096aeeb"
+    },
+    "Bearing2_5": {
+      "condition": 2,
+      "recordings": 339,
+      "usableRecordings": 339,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "37bfa88ca5847f80376da391423d02cee88cf2defa72542f17ffef962fcfcc3d"
+    },
+    "Bearing3_1": {
+      "condition": 3,
+      "recordings": 2538,
+      "usableRecordings": 2538,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "f1bd8362073dc99865f752d7c631701ee18b3e89a1e087b753f821dfa885442f"
+    },
+    "Bearing3_2": {
+      "condition": 3,
+      "recordings": 2496,
+      "usableRecordings": 2496,
+      "excludedRecordings": {},
+      "failure": "inner race, ball, cage, outer race",
+      "manifestSha256": "6984fce02b3b625e7a059c82af5471eb6e79e911119ffc4a4f8d2f127700f1c4"
+    },
+    "Bearing3_3": {
+      "condition": 3,
+      "recordings": 371,
+      "usableRecordings": 371,
+      "excludedRecordings": {},
+      "failure": "inner race",
+      "manifestSha256": "6bed76fd6c98c163d6076af74c9b225d6bce3dbde44cfbff492e0ecf2e29e80b"
+    },
+    "Bearing3_4": {
+      "condition": 3,
+      "recordings": 1515,
+      "usableRecordings": 1514,
+      "excludedRecordings": {
+        "1105": "Last file of RAR volume 5, continued in volume 6. libarchive (Windows tar 3.8.9) could not cross the part05/part06 boundary; only ~3,616 of 32,768 rows were written, then NUL bytes."
+      },
+      "failure": "inner race",
+      "manifestSha256": "a602e04814b25c1a53c5dfcdac207e97a745b47abb169112d80c0e2969aa9208"
+    },
+    "Bearing3_5": {
+      "condition": 3,
+      "recordings": 114,
+      "usableRecordings": 114,
+      "excludedRecordings": {},
+      "failure": "outer race",
+      "manifestSha256": "9d3e5c6e4981f99f8d9816fe5a6daf2522c748273212a09a642cddbdda3b4cb6"
+    }
+  },
+  "rulUnit": "accelerated_test_minutes",
+  "features": [
+    "h_rms_ratio",
+    "v_rms_ratio",
+    "h_kurtosis",
+    "v_kurtosis",
+    "h_crest",
+    "v_crest",
+    "h_centroid_ratio",
+    "v_centroid_ratio",
+    "h_band_high",
+    "v_band_high",
+    "h_rms_ratio_mean10",
+    "v_rms_ratio_mean10",
+    "h_rms_ratio_max",
+    "v_rms_ratio_max",
+    "log_rms_slope30",
+    "elapsed_minutes"
+  ],
+  "baselineRecords": 10,
+  "protocol": "- Split by whole bearings only. Within each operating condition, each bearing is held out in turn\n  (nested leave-one-bearing-out): the candidate is chosen by an inner leave-one-bearing-out over the other\n  four bearings (lowest mean RMSE), refitted on those four, and scored on every recording of the held-out\n  bearing from its 10th recording on (the first 10 define its own baseline).\n- Cross-condition generalisation is reported separately: train on all bearings of two conditions (inner\n  leave-one-bearing-out selection), test on the five bearings of the third condition.\n- The application model is the condition-1 model fitted on Bearing1_1, 1_2, 1_4, 1_5; Bearing1_3 is\n  never used for fitting or selection and is the bearing replayed in the application.",
+  "seed": 31,
+  "withinCondition": {
+    "Bearing1_1": {
+      "condition": 1,
+      "lifeMinutes": 123,
+      "failure": "outer race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 52.675,
+        "Median RUL": 44.641,
+        "Ridge(alpha=1)": 99.639,
+        "Ridge(alpha=10)": 86.273,
+        "GBR(depth=2,n=200)": 68.933,
+        "GBR(depth=3,n=200)": 68.151
+      },
+      "points": 114,
+      "selectedMetrics": {
+        "mae": 28.6754,
+        "rmse": 33.214,
+        "r2": -0.0187
+      },
+      "normalizedMae": 0.2331,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 18.0,
+          "rmse": 18.0,
+          "r2": 0.7008
+        },
+        "Median RUL": {
+          "mae": 28.6754,
+          "rmse": 33.214,
+          "r2": -0.0187
+        },
+        "Ridge(alpha=1)": {
+          "mae": 19.9911,
+          "rmse": 22.7244,
+          "r2": 0.5231
+        },
+        "Ridge(alpha=10)": {
+          "mae": 28.4646,
+          "rmse": 32.7567,
+          "r2": 0.0092
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 31.554,
+          "rmse": 33.55,
+          "r2": -0.0394
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 35.2416,
+          "rmse": 36.0521,
+          "r2": -0.2002
+        }
+      },
+      "firstDueSoonAlertMinute": 78,
+      "firstCriticalAlertMinute": 83,
+      "hiDueSoonLeadMinutes": 44,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 39,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 44,
+      "firstCriticalAlertLeadMinutes": 39
+    },
+    "Bearing1_2": {
+      "condition": 1,
+      "lifeMinutes": 161,
+      "failure": "outer race",
+      "selected": "Age baseline (median life - elapsed)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 26.52,
+        "Median RUL": 40.022,
+        "Ridge(alpha=1)": 72.438,
+        "Ridge(alpha=10)": 77.428,
+        "GBR(depth=2,n=200)": 51.985,
+        "GBR(depth=3,n=200)": 51.855
+      },
+      "points": 152,
+      "selectedMetrics": {
+        "mae": 32.75,
+        "rmse": 34.2098,
+        "r2": 0.3921
+      },
+      "normalizedMae": 0.2034,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 32.75,
+          "rmse": 34.2098,
+          "r2": 0.3921
+        },
+        "Median RUL": {
+          "mae": 40.7632,
+          "rmse": 48.4304,
+          "r2": -0.2183
+        },
+        "Ridge(alpha=1)": {
+          "mae": 30.0087,
+          "rmse": 35.8273,
+          "r2": 0.3333
+        },
+        "Ridge(alpha=10)": {
+          "mae": 37.3763,
+          "rmse": 42.9093,
+          "r2": 0.0437
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 54.5578,
+          "rmse": 64.7568,
+          "r2": -1.1781
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 56.3189,
+          "rmse": 64.6542,
+          "r2": -1.1712
+        }
+      },
+      "firstDueSoonAlertMinute": 52,
+      "firstCriticalAlertMinute": 62,
+      "hiDueSoonLeadMinutes": 108,
+      "hiDueSoonInFirstHalf": true,
+      "hiCriticalLeadMinutes": 98,
+      "hiCriticalInFirstHalf": true,
+      "firstDueSoonAlertLeadMinutes": 108,
+      "firstCriticalAlertLeadMinutes": 98
+    },
+    "Bearing1_3": {
+      "condition": 1,
+      "lifeMinutes": 158,
+      "failure": "outer race",
+      "selected": "Age baseline (median life - elapsed)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 27.155,
+        "Median RUL": 40.631,
+        "Ridge(alpha=1)": 102.069,
+        "Ridge(alpha=10)": 67.468,
+        "GBR(depth=2,n=200)": 60.782,
+        "GBR(depth=3,n=200)": 60.453
+      },
+      "points": 149,
+      "selectedMetrics": {
+        "mae": 30.3893,
+        "rmse": 31.6624,
+        "r2": 0.4581
+      },
+      "normalizedMae": 0.1923,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 30.3893,
+          "rmse": 31.6624,
+          "r2": 0.4581
+        },
+        "Median RUL": {
+          "mae": 39.547,
+          "rmse": 46.8215,
+          "r2": -0.185
+        },
+        "Ridge(alpha=1)": {
+          "mae": 40.6869,
+          "rmse": 42.5396,
+          "r2": 0.0218
+        },
+        "Ridge(alpha=10)": {
+          "mae": 40.419,
+          "rmse": 47.1474,
+          "r2": -0.2016
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 40.7518,
+          "rmse": 54.0271,
+          "r2": -0.5778
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 43.3236,
+          "rmse": 55.6177,
+          "r2": -0.6721
+        }
+      },
+      "firstDueSoonAlertMinute": 92,
+      "firstCriticalAlertMinute": 111,
+      "hiDueSoonLeadMinutes": 56,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 25,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 65,
+      "firstCriticalAlertLeadMinutes": 46
+    },
+    "Bearing1_4": {
+      "condition": 1,
+      "lifeMinutes": 122,
+      "failure": "cage",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 52.011,
+        "Median RUL": 44.749,
+        "Ridge(alpha=1)": 75.54,
+        "Ridge(alpha=10)": 72.209,
+        "GBR(depth=2,n=200)": 69.006,
+        "GBR(depth=3,n=200)": 65.621
+      },
+      "points": 113,
+      "selectedMetrics": {
+        "mae": 28.5177,
+        "rmse": 33.0794,
+        "r2": -0.0284
+      },
+      "normalizedMae": 0.2338,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 19.5,
+          "rmse": 19.5,
+          "r2": 0.6426
+        },
+        "Median RUL": {
+          "mae": 28.5177,
+          "rmse": 33.0794,
+          "r2": -0.0284
+        },
+        "Ridge(alpha=1)": {
+          "mae": 23.997,
+          "rmse": 45.263,
+          "r2": -0.9255
+        },
+        "Ridge(alpha=10)": {
+          "mae": 14.9563,
+          "rmse": 31.9904,
+          "r2": 0.0382
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 45.1154,
+          "rmse": 51.0866,
+          "r2": -1.4529
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 42.3551,
+          "rmse": 49.0891,
+          "r2": -1.2648
+        }
+      },
+      "firstDueSoonAlertMinute": 121,
+      "firstCriticalAlertMinute": 121,
+      "hiDueSoonLeadMinutes": 0,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 0,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 0,
+      "firstCriticalAlertLeadMinutes": 0
+    },
+    "Bearing1_5": {
+      "condition": 1,
+      "lifeMinutes": 52,
+      "failure": "inner and outer race",
+      "selected": "GBR(depth=2,n=200)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 34.511,
+        "Median RUL": 40.111,
+        "Ridge(alpha=1)": 36.765,
+        "Ridge(alpha=10)": 47.585,
+        "GBR(depth=2,n=200)": 29.723,
+        "GBR(depth=3,n=200)": 30.545
+      },
+      "points": 43,
+      "selectedMetrics": {
+        "mae": 106.1863,
+        "rmse": 106.2972,
+        "r2": -72.3708
+      },
+      "normalizedMae": 2.042,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 89.5,
+          "rmse": 89.5,
+          "r2": -51.0146
+        },
+        "Median RUL": {
+          "mae": 44.5,
+          "rmse": 46.1979,
+          "r2": -12.8588
+        },
+        "Ridge(alpha=1)": {
+          "mae": 85.808,
+          "rmse": 86.1908,
+          "r2": -47.2393
+        },
+        "Ridge(alpha=10)": {
+          "mae": 88.6474,
+          "rmse": 88.8493,
+          "r2": -50.261
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 106.1863,
+          "rmse": 106.2972,
+          "r2": -72.3708
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 105.4063,
+          "rmse": 105.4589,
+          "r2": -71.218
+        }
+      },
+      "firstDueSoonAlertMinute": 35,
+      "firstCriticalAlertMinute": 39,
+      "hiDueSoonLeadMinutes": 16,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 12,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 16,
+      "firstCriticalAlertLeadMinutes": 12
+    },
+    "Bearing2_1": {
+      "condition": 2,
+      "lifeMinutes": 491,
+      "failure": "inner race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 222.009,
+        "Median RUL": 151.015,
+        "Ridge(alpha=1)": 236.947,
+        "Ridge(alpha=10)": 208.024,
+        "GBR(depth=2,n=200)": 190.578,
+        "GBR(depth=3,n=200)": 186.588
+      },
+      "points": 482,
+      "selectedMetrics": {
+        "mae": 131.7075,
+        "rmse": 157.361,
+        "r2": -0.279
+      },
+      "normalizedMae": 0.2682,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 180.0,
+          "rmse": 196.0102,
+          "r2": -0.9845
+        },
+        "Median RUL": {
+          "mae": 131.7075,
+          "rmse": 157.361,
+          "r2": -0.279
+        },
+        "Ridge(alpha=1)": {
+          "mae": 122.9047,
+          "rmse": 133.2895,
+          "r2": 0.0823
+        },
+        "Ridge(alpha=10)": {
+          "mae": 93.1421,
+          "rmse": 109.8095,
+          "r2": 0.3772
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 116.4994,
+          "rmse": 138.2572,
+          "r2": 0.0127
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 118.1941,
+          "rmse": 138.5764,
+          "r2": 0.0081
+        }
+      },
+      "firstDueSoonAlertMinute": 454,
+      "firstCriticalAlertMinute": 465,
+      "hiDueSoonLeadMinutes": 36,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 25,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 36,
+      "firstCriticalAlertLeadMinutes": 25
+    },
+    "Bearing2_2": {
+      "condition": 2,
+      "lifeMinutes": 161,
+      "failure": "outer race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 226.188,
+        "Median RUL": 159.725,
+        "Ridge(alpha=1)": 309.261,
+        "Ridge(alpha=10)": 231.665,
+        "GBR(depth=2,n=200)": 243.103,
+        "GBR(depth=3,n=200)": 225.934
+      },
+      "points": 152,
+      "selectedMetrics": {
+        "mae": 141.5,
+        "rmse": 148.1469,
+        "r2": -10.3998
+      },
+      "normalizedMae": 0.8789,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 255.0,
+          "rmse": 255.0,
+          "r2": -32.7748
+        },
+        "Median RUL": {
+          "mae": 141.5,
+          "rmse": 148.1469,
+          "r2": -10.3998
+        },
+        "Ridge(alpha=1)": {
+          "mae": 276.4398,
+          "rmse": 285.8704,
+          "r2": -41.4474
+        },
+        "Ridge(alpha=10)": {
+          "mae": 261.1217,
+          "rmse": 272.3843,
+          "r2": -37.5369
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 164.7695,
+          "rmse": 209.4054,
+          "r2": -21.7766
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 172.2462,
+          "rmse": 209.0994,
+          "r2": -21.7101
+        }
+      },
+      "firstDueSoonAlertMinute": 58,
+      "firstCriticalAlertMinute": 80,
+      "hiDueSoonLeadMinutes": 102,
+      "hiDueSoonInFirstHalf": true,
+      "hiCriticalLeadMinutes": 80,
+      "hiCriticalInFirstHalf": true,
+      "firstDueSoonAlertLeadMinutes": 102,
+      "firstCriticalAlertLeadMinutes": 80
+    },
+    "Bearing2_3": {
+      "condition": 2,
+      "lifeMinutes": 533,
+      "failure": "cage",
+      "selected": "GBR(depth=3,n=200)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 215.335,
+        "Median RUL": 140.232,
+        "Ridge(alpha=1)": 342.076,
+        "Ridge(alpha=10)": 282.146,
+        "GBR(depth=2,n=200)": 139.403,
+        "GBR(depth=3,n=200)": 129.41
+      },
+      "points": 524,
+      "selectedMetrics": {
+        "mae": 157.636,
+        "rmse": 177.1795,
+        "r2": -0.372
+      },
+      "normalizedMae": 0.2958,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 205.8492,
+          "rmse": 225.6473,
+          "r2": -1.2253
+        },
+        "Median RUL": {
+          "mae": 152.2405,
+          "rmse": 184.4221,
+          "r2": -0.4864
+        },
+        "Ridge(alpha=1)": {
+          "mae": 161.257,
+          "rmse": 172.8177,
+          "r2": -0.3053
+        },
+        "Ridge(alpha=10)": {
+          "mae": 157.509,
+          "rmse": 166.8254,
+          "r2": -0.2163
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 154.7107,
+          "rmse": 174.7727,
+          "r2": -0.335
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 157.636,
+          "rmse": 177.1795,
+          "r2": -0.372
+        }
+      },
+      "firstDueSoonAlertMinute": 134,
+      "firstCriticalAlertMinute": 355,
+      "hiDueSoonLeadMinutes": 209,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 177,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 398,
+      "firstCriticalAlertLeadMinutes": 177
+    },
+    "Bearing2_4": {
+      "condition": 2,
+      "lifeMinutes": 42,
+      "failure": "outer race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 196.438,
+        "Median RUL": 148.327,
+        "Ridge(alpha=1)": 328.77,
+        "Ridge(alpha=10)": 281.877,
+        "GBR(depth=2,n=200)": 173.37,
+        "GBR(depth=3,n=200)": 169.38
+      },
+      "points": 33,
+      "selectedMetrics": {
+        "mae": 181.0,
+        "rmse": 181.2503,
+        "r2": -361.3346
+      },
+      "normalizedMae": 4.3095,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 374.0,
+          "rmse": 374.0,
+          "r2": -1541.75
+        },
+        "Median RUL": {
+          "mae": 181.0,
+          "rmse": 181.2503,
+          "r2": -361.3346
+        },
+        "Ridge(alpha=1)": {
+          "mae": 89.2644,
+          "rmse": 107.2746,
+          "r2": -125.9247
+        },
+        "Ridge(alpha=10)": {
+          "mae": 99.0696,
+          "rmse": 116.7227,
+          "r2": -149.2667
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 254.1116,
+          "rmse": 286.418,
+          "r2": -903.8008
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 206.9458,
+          "rmse": 247.3666,
+          "r2": -673.8922
+        }
+      },
+      "firstDueSoonAlertMinute": 30,
+      "firstCriticalAlertMinute": 31,
+      "hiDueSoonLeadMinutes": 11,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 10,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 11,
+      "firstCriticalAlertLeadMinutes": 10
+    },
+    "Bearing2_5": {
+      "condition": 2,
+      "lifeMinutes": 339,
+      "failure": "outer race",
+      "selected": "Ridge(alpha=1)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 323.244,
+        "Median RUL": 178.684,
+        "Ridge(alpha=1)": 86.307,
+        "Ridge(alpha=10)": 87.337,
+        "GBR(depth=2,n=200)": 226.594,
+        "GBR(depth=3,n=200)": 219.773
+      },
+      "points": 330,
+      "selectedMetrics": {
+        "mae": 420.5743,
+        "rmse": 425.3121,
+        "r2": -18.933
+      },
+      "normalizedMae": 1.2406,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 11.7636,
+          "rmse": 11.8447,
+          "r2": 0.9845
+        },
+        "Median RUL": {
+          "mae": 87.4697,
+          "rmse": 103.5141,
+          "r2": -0.1807
+        },
+        "Ridge(alpha=1)": {
+          "mae": 420.5743,
+          "rmse": 425.3121,
+          "r2": -18.933
+        },
+        "Ridge(alpha=10)": {
+          "mae": 363.9489,
+          "rmse": 367.8462,
+          "r2": -13.9104
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 129.5666,
+          "rmse": 138.3619,
+          "r2": -1.1096
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 102.5211,
+          "rmse": 114.0342,
+          "r2": -0.4329
+        }
+      },
+      "firstDueSoonAlertMinute": 182,
+      "firstCriticalAlertMinute": 198,
+      "hiDueSoonLeadMinutes": 156,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 140,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 156,
+      "firstCriticalAlertLeadMinutes": 140
+    },
+    "Bearing3_1": {
+      "condition": 3,
+      "lifeMinutes": 2538,
+      "failure": "outer race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 1185.954,
+        "Median RUL": 794.655,
+        "Ridge(alpha=1)": 1087.191,
+        "Ridge(alpha=10)": 991.056,
+        "GBR(depth=2,n=200)": 891.627,
+        "GBR(depth=3,n=200)": 863.498
+      },
+      "points": 2529,
+      "selectedMetrics": {
+        "mae": 690.2527,
+        "rmse": 824.4244,
+        "r2": -0.2752
+      },
+      "normalizedMae": 0.272,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 1091.3448,
+          "rmse": 1213.5459,
+          "r2": -1.7631
+        },
+        "Median RUL": {
+          "mae": 690.2527,
+          "rmse": 824.4244,
+          "r2": -0.2752
+        },
+        "Ridge(alpha=1)": {
+          "mae": 1934.0627,
+          "rmse": 1937.7779,
+          "r2": -6.0452
+        },
+        "Ridge(alpha=10)": {
+          "mae": 1923.1894,
+          "rmse": 1926.833,
+          "r2": -5.9658
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 690.0313,
+          "rmse": 875.7772,
+          "r2": -0.439
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 792.6902,
+          "rmse": 952.6903,
+          "r2": -0.7029
+        }
+      },
+      "firstDueSoonAlertMinute": 2413,
+      "firstCriticalAlertMinute": 2464,
+      "hiDueSoonLeadMinutes": 124,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 73,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 124,
+      "firstCriticalAlertLeadMinutes": 73
+    },
+    "Bearing3_2": {
+      "condition": 3,
+      "lifeMinutes": 2496,
+      "failure": "inner race, ball, cage, outer race",
+      "selected": "GBR(depth=3,n=200)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 1192.177,
+        "Median RUL": 808.372,
+        "Ridge(alpha=1)": 1492.433,
+        "Ridge(alpha=10)": 1380.506,
+        "GBR(depth=2,n=200)": 680.367,
+        "GBR(depth=3,n=200)": 573.444
+      },
+      "points": 2487,
+      "selectedMetrics": {
+        "mae": 936.9875,
+        "rmse": 1126.4666,
+        "r2": -1.4619
+      },
+      "normalizedMae": 0.3754,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 1067.429,
+          "rmse": 1185.8021,
+          "r2": -1.7281
+        },
+        "Median RUL": {
+          "mae": 671.2879,
+          "rmse": 799.1443,
+          "r2": -0.239
+        },
+        "Ridge(alpha=1)": {
+          "mae": 1676.5894,
+          "rmse": 1702.3676,
+          "r2": -4.6226
+        },
+        "Ridge(alpha=10)": {
+          "mae": 858.6864,
+          "rmse": 945.2991,
+          "r2": -0.7337
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 930.2444,
+          "rmse": 1122.9947,
+          "r2": -1.4467
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 936.9875,
+          "rmse": 1126.4666,
+          "r2": -1.4619
+        }
+      },
+      "firstDueSoonAlertMinute": 10,
+      "firstCriticalAlertMinute": 10,
+      "hiDueSoonLeadMinutes": 427,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 134,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 2485,
+      "firstCriticalAlertLeadMinutes": 2485
+    },
+    "Bearing3_3": {
+      "condition": 3,
+      "lifeMinutes": 371,
+      "failure": "inner race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 1269.952,
+        "Median RUL": 807.264,
+        "Ridge(alpha=1)": 1922.812,
+        "Ridge(alpha=10)": 1873.044,
+        "GBR(depth=2,n=200)": 1153.923,
+        "GBR(depth=3,n=200)": 1211.793
+      },
+      "points": 362,
+      "selectedMetrics": {
+        "mae": 888.5,
+        "rmse": 894.6242,
+        "r2": -72.2907
+      },
+      "normalizedMae": 2.3949,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 1635.5,
+          "rmse": 1635.5,
+          "r2": -243.945
+        },
+        "Median RUL": {
+          "mae": 888.5,
+          "rmse": 894.6242,
+          "r2": -72.2907
+        },
+        "Ridge(alpha=1)": {
+          "mae": 1723.6194,
+          "rmse": 1746.1142,
+          "r2": -278.1983
+        },
+        "Ridge(alpha=10)": {
+          "mae": 1675.8317,
+          "rmse": 1691.8976,
+          "r2": -261.1293
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 1215.1471,
+          "rmse": 1299.5109,
+          "r2": -153.6419
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 1248.6081,
+          "rmse": 1337.1374,
+          "r2": -162.7267
+        }
+      },
+      "firstDueSoonAlertMinute": 343,
+      "firstCriticalAlertMinute": 345,
+      "hiDueSoonLeadMinutes": 27,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 25,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 27,
+      "firstCriticalAlertLeadMinutes": 25
+    },
+    "Bearing3_4": {
+      "condition": 3,
+      "lifeMinutes": 1515,
+      "failure": "inner race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 1830.227,
+        "Median RUL": 921.247,
+        "Ridge(alpha=1)": 2569.03,
+        "Ridge(alpha=10)": 1894.811,
+        "GBR(depth=2,n=200)": 1224.023,
+        "GBR(depth=3,n=200)": 1295.747
+      },
+      "points": 1505,
+      "selectedMetrics": {
+        "mae": 474.4997,
+        "rmse": 580.2722,
+        "r2": -0.7811
+      },
+      "normalizedMae": 0.3132,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 78.3203,
+          "rmse": 79.0381,
+          "r2": 0.967
+        },
+        "Median RUL": {
+          "mae": 474.4997,
+          "rmse": 580.2722,
+          "r2": -0.7811
+        },
+        "Ridge(alpha=1)": {
+          "mae": 291.8324,
+          "rmse": 378.2272,
+          "r2": 0.2433
+        },
+        "Ridge(alpha=10)": {
+          "mae": 253.4484,
+          "rmse": 329.9652,
+          "r2": 0.4241
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 577.1054,
+          "rmse": 643.2181,
+          "r2": -1.1885
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 853.6471,
+          "rmse": 975.2009,
+          "r2": -4.0305
+        }
+      },
+      "firstDueSoonAlertMinute": 1438,
+      "firstCriticalAlertMinute": 1445,
+      "hiDueSoonLeadMinutes": 76,
+      "hiDueSoonInFirstHalf": false,
+      "hiCriticalLeadMinutes": 69,
+      "hiCriticalInFirstHalf": false,
+      "firstDueSoonAlertLeadMinutes": 76,
+      "firstCriticalAlertLeadMinutes": 69
+    },
+    "Bearing3_5": {
+      "condition": 3,
+      "lifeMinutes": 114,
+      "failure": "outer race",
+      "selected": "Median RUL",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 1205.702,
+        "Median RUL": 777.709,
+        "Ridge(alpha=1)": 1643.098,
+        "Ridge(alpha=10)": 1370.82,
+        "GBR(depth=2,n=200)": 1128.013,
+        "GBR(depth=3,n=200)": 1169.65
+      },
+      "points": 105,
+      "selectedMetrics": {
+        "mae": 974.0,
+        "rmse": 974.4715,
+        "r2": -1032.6662
+      },
+      "normalizedMae": 8.5439,
+      "allCandidates": {
+        "Age baseline (median life - elapsed)": {
+          "mae": 1892.5,
+          "rmse": 1892.5,
+          "r2": -3897.6461
+        },
+        "Median RUL": {
+          "mae": 974.0,
+          "rmse": 974.4715,
+          "r2": -1032.6662
+        },
+        "Ridge(alpha=1)": {
+          "mae": 850.2962,
+          "rmse": 956.5124,
+          "r2": -994.9172
+        },
+        "Ridge(alpha=10)": {
+          "mae": 890.8714,
+          "rmse": 979.5353,
+          "r2": -1043.4369
+        },
+        "GBR(depth=2,n=200)": {
+          "mae": 337.0884,
+          "rmse": 352.0002,
+          "r2": -133.8739
+        },
+        "GBR(depth=3,n=200)": {
+          "mae": 528.2129,
+          "rmse": 543.7955,
+          "r2": -320.8943
+        }
+      },
+      "firstDueSoonAlertMinute": 9,
+      "firstCriticalAlertMinute": 12,
+      "hiDueSoonLeadMinutes": 104,
+      "hiDueSoonInFirstHalf": true,
+      "hiCriticalLeadMinutes": 101,
+      "hiCriticalInFirstHalf": true,
+      "firstDueSoonAlertLeadMinutes": 104,
+      "firstCriticalAlertLeadMinutes": 101
+    }
+  },
+  "perCondition": {
+    "1": {
+      "bearings": 5,
+      "points": 571,
+      "mae": 36.0132,
+      "rmse": 43.1373,
+      "r2": -0.1226,
+      "meanNormalizedMae": 0.5809
+    },
+    "2": {
+      "bearings": 5,
+      "points": 1521,
+      "mae": 205.3615,
+      "rmse": 246.6064,
+      "r2": -1.9719,
+      "meanNormalizedMae": 1.3986
+    },
+    "3": {
+      "bearings": 5,
+      "points": 6988,
+      "mae": 746.1314,
+      "rmse": 908.753,
+      "r2": -0.5877,
+      "meanNormalizedMae": 2.3799
+    }
+  },
+  "crossCondition": {
+    "1": {
+      "trainConditions": [
+        2,
+        3
+      ],
+      "selected": "Age baseline (median life - elapsed)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 530.04,
+        "Median RUL": 719.0,
+        "Ridge(alpha=1)": 1041.155,
+        "Ridge(alpha=10)": 1024.863,
+        "GBR(depth=2,n=200)": 744.177,
+        "GBR(depth=3,n=200)": 842.409
+      },
+      "testBearings": [
+        "Bearing1_1",
+        "Bearing1_2",
+        "Bearing1_3",
+        "Bearing1_4",
+        "Bearing1_5"
+      ],
+      "points": 571,
+      "mae": 295.296,
+      "rmse": 296.8093,
+      "r2": -52.1455
+    },
+    "2": {
+      "trainConditions": [
+        1,
+        3
+      ],
+      "selected": "Age baseline (median life - elapsed)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 414.577,
+        "Median RUL": 833.262,
+        "Ridge(alpha=1)": 1191.26,
+        "Ridge(alpha=10)": 1138.109,
+        "GBR(depth=2,n=200)": 839.794,
+        "GBR(depth=3,n=200)": 870.908
+      },
+      "testBearings": [
+        "Bearing2_1",
+        "Bearing2_2",
+        "Bearing2_3",
+        "Bearing2_4",
+        "Bearing2_5"
+      ],
+      "points": 1521,
+      "mae": 182.1279,
+      "rmse": 220.3917,
+      "r2": -1.3736
+    },
+    "3": {
+      "trainConditions": [
+        1,
+        2
+      ],
+      "selected": "Age baseline (median life - elapsed)",
+      "innerCvRmse": {
+        "Age baseline (median life - elapsed)": 97.484,
+        "Median RUL": 112.453,
+        "Ridge(alpha=1)": 169.409,
+        "Ridge(alpha=10)": 165.363,
+        "GBR(depth=2,n=200)": 123.868,
+        "GBR(depth=3,n=200)": 117.497
+      },
+      "testBearings": [
+        "Bearing3_1",
+        "Bearing3_2",
+        "Bearing3_3",
+        "Bearing3_4",
+        "Bearing3_5"
+      ],
+      "points": 6988,
+      "mae": 1065.4656,
+      "rmse": 1283.8658,
+      "r2": -2.169
+    }
+  },
+  "applicationModel": {
+    "version": "xjtu-sy-bearing-c1-v1",
+    "selected": "Age baseline (median life - elapsed)",
+    "innerCvRmse": {
+      "Age baseline (median life - elapsed)": 27.155,
+      "Median RUL": 40.631,
+      "Ridge(alpha=1)": 102.069,
+      "Ridge(alpha=10)": 67.468,
+      "GBR(depth=2,n=200)": 60.782,
+      "GBR(depth=3,n=200)": 60.453
+    },
+    "features": [
+      "h_rms_ratio",
+      "v_rms_ratio",
+      "h_kurtosis",
+      "v_kurtosis",
+      "h_crest",
+      "v_crest",
+      "h_centroid_ratio",
+      "v_centroid_ratio",
+      "h_band_high",
+      "v_band_high",
+      "h_rms_ratio_mean10",
+      "v_rms_ratio_mean10",
+      "h_rms_ratio_max",
+      "v_rms_ratio_max",
+      "log_rms_slope30",
+      "elapsed_minutes"
+    ],
+    "conditions": [
+      1
+    ],
+    "targetUnit": "accelerated_test_minutes",
+    "rulBasis": "xjtu_sy_bearing",
+    "trainingBearings": [
+      "Bearing1_1",
+      "Bearing1_2",
+      "Bearing1_4",
+      "Bearing1_5"
+    ],
+    "excludedReplayBearing": "Bearing1_3",
+    "referenceLifeMinutes": {
+      "1": 122.5
+    },
+    "dataset": "XJTU-SY bearing run-to-failure tests, condition 1 (2100 rpm, 12 kN)"
+  },
+  "runtimeSeconds": 493.2
+}

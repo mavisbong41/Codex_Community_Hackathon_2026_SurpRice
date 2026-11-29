@@ -76,16 +76,7 @@ UNREADABLE = {
 }
 
 
-class AgeBaseline:
-    """RUL = median training-bearing life minus elapsed minutes (a reliability-style baseline)."""
-
-    def fit(self, x, y, lives=None):
-        self.life_ = float(np.median(lives))
-        return self
-
-    def predict(self, x):
-        elapsed = x[:, bearing.MODEL_FEATURES.index("elapsed_minutes")]
-        return np.maximum(self.life_ - elapsed, 0.0)
+AgeBaseline = bearing.AgeBaseline  # defined in the app module so saved models load in the API process
 
 
 def candidates() -> dict:
@@ -233,6 +224,13 @@ def evaluate(features: dict) -> dict:
                 "firstDueSoonAlertMinute": first_alert(pred, xt, minutes, life_ref, "dueSoon"),
                 "firstCriticalAlertMinute": first_alert(pred, xt, minutes, life_ref, "critical"),
             }
+            # Vibration-only view: when does RMS / own baseline first cross each threshold?
+            hi = np.maximum(xt[:, 0], xt[:, 1])
+            for label, threshold in (("hiDueSoon", bearing.DUE_SOON_HI), ("hiCritical", bearing.CRITICAL_HI)):
+                hits = np.flatnonzero(hi >= threshold)
+                minute = int(minutes[hits[0]]) if hits.size else None
+                within[held][f"{label}LeadMinutes"] = None if minute is None else lives[held] - 1 - minute
+                within[held][f"{label}InFirstHalf"] = minute is not None and minute < lives[held] / 2
             for key in ("firstDueSoonAlertMinute", "firstCriticalAlertMinute"):
                 minute = within[held][key]
                 within[held][key.replace("Minute", "LeadMinutes")] = None if minute is None else lives[held] - 1 - minute

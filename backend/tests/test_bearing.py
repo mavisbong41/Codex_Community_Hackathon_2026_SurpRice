@@ -141,6 +141,12 @@ class TrainingPipelineTests(unittest.TestCase):
         self.assertEqual(sum(v[1] for v in TABLE3.values()), 9216)
         self.assertEqual({c for c, _, _ in TABLE3.values()}, {1, 2, 3})
 
+    def test_saved_model_classes_live_in_an_importable_module(self):
+        import pickle
+        model = AgeBaseline().fit(None, None, [100, 120])
+        self.assertEqual(AgeBaseline.__module__, "backend.app.bearing")
+        self.assertIn(b"backend.app.bearing", pickle.dumps(model))
+
     def test_age_baseline_counts_down_from_median_training_life(self):
         x = np.zeros((3, len(bearing.MODEL_FEATURES)))
         x[:, bearing.MODEL_FEATURES.index("elapsed_minutes")] = [10, 100, 200]

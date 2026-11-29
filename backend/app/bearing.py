@@ -174,6 +174,21 @@ def model_vector(history: list[dict]) -> dict | None:
     }
 
 
+class AgeBaseline:
+    """RUL = median training-bearing life minus elapsed minutes (a reliability-style baseline).
+
+    Lives here (not in the training script) so a saved model unpickles in the API process.
+    """
+
+    def fit(self, x, y, lives=None):
+        self.life_ = float(np.median(lives))
+        return self
+
+    def predict(self, x):
+        elapsed = np.asarray(x)[:, MODEL_FEATURES.index("elapsed_minutes")]
+        return np.maximum(self.life_ - elapsed, 0.0)
+
+
 def health_indicator(vector: dict) -> float:
     """Current RMS relative to the bearing's own healthy baseline, worst axis."""
     return round(max(vector["h_rms_ratio"], vector["v_rms_ratio"]), 3)
