@@ -1,15 +1,18 @@
 # SurpRice improvement progress
 
-## Batch 2 — RUL Unit Standardization (in progress)
+## Batch 2 — RUL Unit Standardization (complete)
 
 - Completed: model inference now returns `rulValue`, `rulUnit`, and `rulBasis`; cycle estimates are not clamped or classified with hour thresholds. Unsupported artifact units fail closed.
 - Completed: Firestore prediction and maintenance records now carry RUL unit and basis; APIs return them. Mixed-unit aggregates do not compare numeric RUL. Cycle-based maintenance scheduling returns 422 before writing.
 - Completed: dashboard, welcome view, and static digital twin now label cycle/hour values and model basis without conversion; uncalibrated health and confidence show N/A. A pre-existing readiness-render crash was fixed so the dashboard can render these values.
-- Remaining: update documentation, run final tests and build.
-- Latest verified commits: `4c4f1b0` (model units), `69e8a1c` (Firestore/API and maintenance guard).
-- Tests at this checkpoint: 21 Python tests, 2 Node unit tests, ESLint, and Vite build passed. Next: commit the UI change, then document the contract.
+- Completed: README files document the API/Firestore unit contract, legacy hours, mixed-unit behavior, and scheduling limit.
+- Remaining in Batch 2: none.
+- Latest verified commits: `4c4f1b0` (model units), `69e8a1c` (Firestore/API guard), `2b11d73` (unit-labeled UI), `49bfb69` (mixed-unit UI guard), `82503da` (documentation).
+- Tests: 22 Python tests and 3 Node tests passed; ESLint and Vite production build passed. Build emitted a pre-existing large-chunk warning.
+- Blockers: no live Firebase credentials were available for an end-to-end database run. The maintenance page remains static demo data; the API rejects cycle-based time scheduling. CMAPSS cycle estimates have no validated conversion to hours or SME calibration.
+- Exact next step in a separately authorized batch: connect the static maintenance page to the unit-aware API and real maintenance records, while keeping cycle-based time scheduling blocked. Do not start another batch automatically.
 
-## Completed
+## Batch 1 completed
 
 - Inspected the existing feature pipeline and training script.
 - Retained engine IDs for CMAPSS windows and split train/test by engine, with a fixed seed.
@@ -22,7 +25,7 @@
 
 ## Remaining in Batch 1
 
-- None. Batch 1 is complete; Batch 2 has not started.
+- None. Batch 1 is complete.
 
 ## Latest verified commit
 
