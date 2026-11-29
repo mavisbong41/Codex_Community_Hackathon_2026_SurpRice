@@ -41,11 +41,13 @@ TYPE_CODE = {
     "palletize": 3,
 }
 
-DEFAULT_VALIDATION = {"maeHours": 0.0, "rmseHours": 0.0, "r2": 0.0}
+DEFAULT_VALIDATION = {"mae": None, "rmse": None, "r2": None, "unit": None}
 
 MODEL_READINESS = {
     "model": "GradientBoostingRegressor RUL model",
     "dataset": "CMAPSS-style multivariate degradation windows generated for SME rice machinery",
+    "rulUnit": None,
+    "rulBasis": None,
     "validation": DEFAULT_VALIDATION,
     "noiseHandling": [
         "Missing sensor windows are forward-filled before feature extraction",
@@ -172,16 +174,30 @@ def load_artifact() -> dict | None:
         import joblib
 
         artifact = joblib.load(MODEL_PATH)
-        metrics = artifact.get("metrics", DEFAULT_VALIDATION)
+        unit, basis = artifact_unit(artifact)
+        metrics = artifact.get("metrics", {})
+        suffix = "Cycles" if unit == "cycles" else "Hours"
         MODEL_READINESS["validation"] = {
-            "maeHours": round(float(metrics.get("maeHours", 0)), 1),
-            "rmseHours": round(float(metrics.get("rmseHours", 0)), 1),
-            "r2": round(float(metrics.get("r2", 0)), 2),
+            "mae": round(float(metrics[f"mae{suffix}"]), 1),
+            "rmse": round(float(metrics[f"rmse{suffix}"]), 1),
+            "r2": round(float(metrics["r2"]), 2),
+            "unit": unit,
         }
+        MODEL_READINESS["rulUnit"] = unit
+        MODEL_READINESS["rulBasis"] = basis
         MODEL_READINESS["dataset"] = artifact.get("dataset", MODEL_READINESS["dataset"])
         return artifact
-    except Exception:
+    except (OSError, ImportError):
         return None
+
+
+def artifact_unit(artifact: dict) -> tuple[str, str]:
+    basis = artifact.get("targetUnit")
+    if basis == "cycles":
+        return "cycles", "cmapss_fd001"
+    if basis == "simulated_hours":
+        return "hours", "synthetic_demo"
+    raise ValueError(f"Unsupported or missing model targetUnit: {basis!r}")
 
 
 def model_status() -> dict:
@@ -250,32 +266,44 @@ def predict(machine: dict, rows: list[dict]) -> dict:
         model = artifact["model"]
         raw_rul = float(model.predict(feature_vector(features))[0])
         model_version = artifact.get("version", MODEL_VERSION)
+        rul_unit, rul_basis = artifact_unit(artifact)
     else:
         raw_rul = _fallback_rul(machine_type, features)
         model_version = f"{MODEL_VERSION}-fallback"
+        rul_unit, rul_basis = "hours", "heuristic_demo"
 
-    base_rul = TYPE_BASE_RUL.get(machine_type, 240)
-    rul_hours = max(12, min(base_rul + 80, round(raw_rul)))
-    health = max(5, min(99, round((rul_hours / max(base_rul, 1)) * 100)))
+    rul_value = max(0, round(raw_rul))
     change_point = detect_change_point(rows, features)
 
-    if health < 65 or rul_hours < 96:
-        state = "Impaired"
-    elif health < 82 or rul_hours < 180:
-        state = "Watch"
+    if rul_unit == "cycles":
+        health = None
+        state = "Uncalibrated"
+        confidence = None
     else:
-        state = "Healthy"
+        base_rul = TYPE_BASE_RUL.get(machine_type, 240)
+        rul_value = max(12, min(base_rul + 80, rul_value))
+        health = max(5, min(99, round((rul_value / max(base_rul, 1)) * 100)))
+        if health < 65 or rul_value < 96:
+            state = "Impaired"
+        elif health < 82 or rul_value < 180:
+            state = "Watch"
+        else:
+            state = "Healthy"
+        confidence = max(68, min(96, round(94 - features["recent_anomalies"] * 3 - abs(features["vibration_slope"]) * 12)))
 
     factors = _explain(artifact, features)
     top = factors[0]["label"].lower() if factors else "recent sensor drift"
     reason = (
-        f"{machine['name']} RUL is predicted by the trained regressor, led by {top}; "
+        f"{machine['name']} has {rul_value} remaining {rul_unit}, led by {top}; "
         f"avg vibration {features['avg_vibration']:.2f} mm/s, avg temp {features['avg_temp']:.1f} C."
     )
-    confidence = max(68, min(96, round(94 - features["recent_anomalies"] * 3 - abs(features["vibration_slope"]) * 12)))
+    if rul_unit == "cycles":
+        reason += " No hours estimate or time-based maintenance priority is available."
 
     return {
-        "rulHours": rul_hours,
+        "rulValue": rul_value,
+        "rulUnit": rul_unit,
+        "rulBasis": rul_basis,
         "healthScore": health,
         "state": state,
         "confidence": confidence,

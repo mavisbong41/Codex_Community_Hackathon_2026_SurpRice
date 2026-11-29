@@ -1,4 +1,11 @@
-# Batch 1 progress — Reliable RUL training and evaluation
+# SurpRice improvement progress
+
+## Batch 2 — RUL Unit Standardization (in progress)
+
+- Completed: model inference now returns `rulValue`, `rulUnit`, and `rulBasis`; cycle estimates are not clamped or classified with hour thresholds. Unsupported artifact units fail closed.
+- Remaining: persist unit metadata in Firestore/API, guard maintenance, update UI displays and documentation, run full tests and build.
+- Latest verified Batch 1 commit: `0edd72b` (`docs(progress): record Batch 1 completion and next step`).
+- Tests at this checkpoint: 11 Python tests passed. Next: commit this core model-unit change, then update the persistence/API boundary.
 
 ## Completed
 
