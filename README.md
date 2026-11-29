@@ -130,6 +130,8 @@ The maintenance API creates planned actions for **hour-based** predictions. Prio
 
 Cycle-based predictions have no validated cycle-to-hour conversion or time-based priority. The scheduling API returns HTTP 422 before writing a maintenance action. The dashboard marks cycle-based health and confidence as uncalibrated rather than applying the hour thresholds.
 
+The Maintenance Schedule page reads `/api/maintenance/overview` (latest prediction, health assessment, recommendation and recorded actions for every machine). Machines are sorted by urgency. For hour-based predictions an operator can confirm a date, reschedule it, and mark the work completed with an optional note; every change is stored on the Firestore `maintenance_actions` document with a timestamped `history` entry and the RUL value, unit and basis captured at scheduling time. Cycle-based machines show a manual-review notice and no date picker. The page has loading, error-with-retry and empty states. The budget and "downtime loss avoided" cards state that no cost data is recorded and that savings are unverified business assumptions; the earlier simulated "AI reschedule" savings were removed.
+
 ## Getting Started
 
 ### Prerequisites
@@ -164,8 +166,10 @@ For local emulator usage:
 
 ```powershell
 $env:FIRESTORE_EMULATOR_HOST="127.0.0.1:8080"
-$env:FIREBASE_PROJECT_ID="surprice-predictive-maintenance"
+$env:FIREBASE_PROJECT_ID="demo-surprice"
 ```
+
+Use a `demo-` project ID so the Firebase tools can never reach a real project. In emulator mode the backend uses anonymous credentials, so no service-account file or gcloud login is needed. Start the emulator with `npx firebase-tools emulators:start --only firestore --project demo-surprice` (requires Java). `npm run firebase:seed` **deletes and recreates** the machine, telemetry, prediction and maintenance collections, so run it only against the emulator or a dedicated test project. On some Windows JDKs the emulator fails with "Unable to establish loopback connection"; setting `$env:JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=C:\Users\Public\fsock"` (an existing short directory) fixes it.
 
 ### Train and Seed Data
 
@@ -242,6 +246,7 @@ The stream writes new telemetry packets to Firestore and refreshes predictions.
 | `npm run build` | Builds the frontend for production. |
 | `npm run preview` | Previews the production frontend build. |
 | `npm run lint` | Runs ESLint. |
+| `npm test` | Runs the frontend Node tests (RUL units, maintenance API client, maintenance view helpers). |
 
 ## API Reference
 
@@ -258,7 +263,10 @@ The stream writes new telemetry packets to Firestore and refreshes predictions.
 | `GET` | `/api/machines/{machine_id}/prediction` | Get latest prediction for one machine. |
 | `POST` | `/api/predict/run?machineId={machine_id}` | Run prediction manually. |
 | `GET` | `/api/dashboard/{asset_id}` | Get dashboard data for overall, line, or machine view. |
-| `POST` | `/api/maintenance/{machine_id}/schedule` | Create a maintenance action. |
+| `POST` | `/api/maintenance/{machine_id}/schedule` | Create a maintenance action (`scheduledFor` as `YYYY-MM-DD`; hour-based RUL only). |
+| `GET` | `/api/maintenance/overview` | Machines with latest prediction, health, recommendation, plus all recorded actions. |
+| `PATCH` | `/api/maintenance/actions/{action_id}/reschedule` | Move a planned action to a different date; records a `rescheduled` event. |
+| `POST` | `/api/maintenance/actions/{action_id}/complete` | Complete a planned action with an optional `note`; records a `completed` event. |
 
 Prediction responses use `rulValue`, `rulUnit` (`hours`, `cycles`, or `mixed` for an aggregate), and `rulBasis` (`synthetic_demo`, `cmapss_fd001`, `heuristic_demo`, or `legacy_hours`). `rulValue` is `null` when units are mixed. Model validation returns `mae`, `rmse`, `r2`, and `unit`; mismatched or legacy prediction basis hides validation numbers. There is no implicit cycle/hour conversion.
 

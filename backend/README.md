@@ -50,6 +50,7 @@ The FD001 internal held-out test has 22 engines / 1,193 windows. GradientBoostin
 - Model artifacts declare `targetUnit`: `cycles` for FD001 or `simulated_hours` for the SME demo. Inference returns `rulValue`, `rulUnit` (`cycles` or `hours`), and `rulBasis`; unknown artifact units raise an error.
 - Firestore predictions store `rul_value`, `rul_unit`, and `rul_basis`. The API returns the same information in camel case. Legacy `rul_hours` documents are read as hours only. Model-run validation metrics carry `metric_unit`.
 - Cycle-based predictions do not use the demo's hour thresholds, health score, or confidence. Mixed-unit aggregates have no numeric RUL. The maintenance endpoint accepts hour-based RUL only; cycles return HTTP 422 without writing a schedule.
-- The static digital-twin prediction overlay is labeled as a visual demo. The maintenance page still contains static demonstration data; it does not read cycle-based predictions or make a cycle-to-hour conversion.
+- The static digital-twin prediction overlay is labeled as a visual demo. The maintenance page reads `/api/maintenance/overview` and persists schedule, reschedule and completion events in `maintenance_actions`; it shows cycle-based machines as manual review and never converts cycles to hours.
+- Emulator mode (`FIRESTORE_EMULATOR_HOST` set) uses anonymous credentials. Use a `demo-` project ID; `seed.py` resets collections.
 
-Run `py -m unittest discover -s backend/tests -v`, `node --test src/services/rulUnits.test.js`, `npm run lint`, and `npm run build` to verify the unit contract and frontend.
+Run `py -m unittest discover -s backend/tests -v`, `npm test`, `npm run lint`, and `npm run build` to verify the unit contract and frontend.

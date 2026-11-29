@@ -1,13 +1,32 @@
 # SurpRice improvement progress
 
-## Batch 3 — Prediction-Driven Maintenance Scheduling (in progress)
+## Batch 3 — Prediction-Driven Maintenance Scheduling (complete)
 
-- Completed: a Firestore-backed maintenance overview combines actual machine predictions, health assessments, unit-aware recommendations, and recorded actions. Planned actions can be scheduled, rescheduled, and completed; each change records an event.
-- Remaining: connect the Maintenance page to these APIs, remove mock actions and simulated controls, label financial assumptions, add UI tests and documentation, then verify the full batch.
-- Latest verified commit: pending for the backend checkpoint.
-- Tests: 26 Python tests passed against an isolated in-memory Firestore substitute, including prediction-to-maintenance lifecycle and cycle-based scheduling rejection.
-- Blockers: no live Firebase credentials are available; backend workflow is verified in isolation. The Windows test environment cannot run FastAPI TestClient's socket transport, so tests call the API handlers directly.
-- Exact next step: commit the verified backend lifecycle, then connect the Maintenance page to its responses.
+- Completed (backend, `3d54836`): `GET /api/maintenance/overview` combines each machine's latest persisted prediction, health assessment and unit-aware recommendation with all recorded `maintenance_actions`. `PATCH .../actions/{id}/reschedule` and `POST .../actions/{id}/complete` update planned actions; every schedule, reschedule and completion appends a timestamped `history` event in Firestore. Actions store the RUL value, unit and basis captured at scheduling time. Cycle-based RUL is rejected with 422 before any write; same-date reschedules, invalid dates and repeat completions are rejected.
+- Completed (frontend, `0c7c73c`): the Maintenance page no longer uses hardcoded machines or the simulated "AI reschedule" button. It reads the overview API, sorts machines by urgency, and lets operators confirm, reschedule and complete plans for hour-based predictions, with an optional completion note. Each machine shows its persisted history. Cycle-based machines show a manual-review notice with no date picker. Loading, error-with-retry, unreachable-backend, empty and validation-error states are handled. Form state and success messages are scoped to the machine being viewed. The budget and "downtime loss avoided" cards state that no cost data is recorded and that savings are unverified business assumptions. CSV export includes RUL unit and basis.
+- Fixed (`5d4cd1e`): emulator mode now uses anonymous credentials. Previously `FIRESTORE_EMULATOR_HOST` still required Google Application Default Credentials, so the documented emulator workflow could not start.
+- Fixed (`7293796`): the maintenance table read a health `state` the API does not return, so every machine showed "Unavailable". It now shows the prediction state with the assessment score (N/A for uncalibrated cycle predictions). The cycle-based detail view is titled "Manual review required".
+- Docs: README and backend README describe the maintenance endpoints, page behaviour, `npm test`, and a `demo-` project emulator recipe, including the destructive seed and a Windows JDK loopback workaround.
+- Tests:
+  - `py -m unittest discover -s backend/tests`: 27 passed (26 existing tests plus one for emulator initialisation).
+  - `npm test`: 13 Node tests passed (RUL units, maintenance API client including validation, unreachable and abort errors, maintenance view helpers).
+  - `npm run lint` passed. `npm run build` passed with the existing large-chunk warning (about 1.93 MB JS).
+- Emulator verification: Firestore emulator 1.19.8 (firebase-tools 14.27.0, project `demo-surprice-batch3`) was seeded with `seed.main()`, with one cycle-based (`cmapss_fd001`) prediction added for `line3-palletize`. The FastAPI server was then exercised over HTTP:
+  - 14/14 API checks passed: overview, unit/basis on every prediction, cycle machine review-only, cycle schedule 422, schedule, same-date and invalid-date rejection, reschedule, complete, double-completion rejection, unknown action 404, the Firestore document read back with a fresh client (status, date, `scheduled → rescheduled → completed` history, `hours`/`synthetic_demo`), and the overview returning that history.
+  - In the browser (guest login), the same lifecycle was completed on Line 2 Conveyor through the UI. The cycle machine showed no date picker. Stopping the backend showed the unreachable error, and Retry recovered after restart. The 3D digital twin and dashboard still rendered.
+- Limitations:
+  - Live Firebase was not used: no project credentials are available, and the seed resets collections. Production persistence is verified only through the emulator.
+  - There are no React component tests (no DOM test runner is installed); page logic is tested through extracted pure helpers, plus the manual browser run above.
+  - The overview loads every action and runs one prediction and health lookup per machine, which is fine for 12 machines but is not paginated.
+  - Recommendations still come from the synthetic hour model. Hour thresholds (96/180 h) are demo assumptions, not SME-calibrated. Financial figures are not tracked.
+  - Actions record no operator identity, since there is no real authentication; guest login is in-memory.
+  - The maintenance date picker blocks past dates in the browser only; the API accepts any valid calendar date.
+- Next steps for Batch 4 (not started): agree the Batch 4 scope first. Candidates carried over from Batches 1–3:
+  1. A validated cycle-to-hour operating-rate model, so cycle predictions can be scheduled.
+  2. Real authentication, with the operator recorded on each maintenance event.
+  3. Server-side rejection of past dates, and pagination of the overview.
+  4. Component tests with a DOM test runner.
+  5. A run against a dedicated non-production Firebase project.
 
 ## Batch 2 — RUL Unit Standardization (complete)
 
