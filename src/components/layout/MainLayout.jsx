@@ -13,6 +13,7 @@ import Dashboard from '../../pages/Dashboard';
 import AIModuleSwitcher from "../../pages/AIModuleSwitcher";
 import Maintenance from '../../pages/Maintenance';
 import AIAdvisor from '../../pages/AIAdvisor';
+import BearingMonitor from '../../pages/BearingMonitor';
 
 import AnomalyBanner from './AnomalyBanner';
 import AnomalyModal from '../stage/AnomalyModal';
@@ -311,6 +312,7 @@ export default function MainLayout() {
               <TabLink to={`/${mId}/ai-prediction`}>Simulators</TabLink>
               <TabLink to={`/${mId}/maintenance`}>Maintenance Schedule</TabLink>
               <TabLink to={`/${mId}/ai-advisor`}>AI Advisor</TabLink>
+              <TabLink to={`/${mId}/bearing`}>Real Bearing Data</TabLink>
             </TabBar>
 
             <AnomalyBanner
@@ -326,6 +328,7 @@ export default function MainLayout() {
                   <Route path="ai-prediction" element={<AIModuleSwitcher mId={mId} onNewMachineSelect={handleNewMachineSelect} /> } />
                   <Route path="maintenance" element={<Maintenance mId={mId} />} />
                   <Route path="ai-advisor" element={<AIAdvisor mId={mId} />} />
+                  <Route path="bearing" element={<BearingMonitor />} />
                 </Routes>
               </PageScrollArea>
             </ContentArea>

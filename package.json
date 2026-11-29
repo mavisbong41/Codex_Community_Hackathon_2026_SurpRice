@@ -13,7 +13,7 @@
     "sensor:stream": "py backend/sensor_stream.py --interval 5",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test src/services/rulUnits.test.js src/services/backendApi.test.js src/services/maintenanceView.test.js src/services/degradation.test.js",
+    "test": "node --test src/services/rulUnits.test.js src/services/backendApi.test.js src/services/maintenanceView.test.js src/services/degradation.test.js src/services/bearingView.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

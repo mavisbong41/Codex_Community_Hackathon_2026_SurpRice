@@ -75,3 +75,18 @@ export function completeMaintenance(actionId, note = '') {
     body: JSON.stringify({ note }),
   });
 }
+
+export function fetchBearingAssets({ signal } = {}) {
+  return maintenanceRequest('/bearing-assets', { signal });
+}
+
+export function fetchBearingAsset(assetId, { signal } = {}) {
+  return maintenanceRequest(`/bearing-assets/${encodeURIComponent(assetId)}`, { signal });
+}
+
+export function scheduleBearingInspection(assetId, scheduledFor, operatorConfirmed, note = '') {
+  return maintenanceRequest(`/bearing-assets/${encodeURIComponent(assetId)}/inspections`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scheduledFor, operatorConfirmed, note }),
+  });
+}
