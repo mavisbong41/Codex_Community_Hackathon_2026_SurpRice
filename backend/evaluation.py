@@ -37,6 +37,18 @@ def grouped_partitions(x: np.ndarray, y: np.ndarray, groups: np.ndarray):
     return train_idx, val_idx, test_idx
 
 
+def candidate_models() -> dict:
+    """Fixed, untuned estimators compared since Batch 1 (unfitted)."""
+    return {
+        "Median baseline": DummyRegressor(strategy="median"),
+        "Ridge baseline": make_pipeline(StandardScaler(), Ridge(alpha=1.0)),
+        "GradientBoostingRegressor": GradientBoostingRegressor(
+            n_estimators=260, learning_rate=0.045, max_depth=3,
+            random_state=SEED, loss="squared_error",
+        ),
+    }
+
+
 def scores(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
     return {
         "mae": float(mean_absolute_error(y_true, y_pred)),
@@ -48,14 +60,7 @@ def scores(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
 def evaluate(x: np.ndarray, y: np.ndarray, groups: np.ndarray, dataset: str, unit: str, source_sha256: str):
     train_idx, val_idx, test_idx = grouped_partitions(x, y, groups)
     train_val_idx = np.concatenate((train_idx, val_idx))
-    candidates = {
-        "Median baseline": DummyRegressor(strategy="median"),
-        "Ridge baseline": make_pipeline(StandardScaler(), Ridge(alpha=1.0)),
-        "GradientBoostingRegressor": GradientBoostingRegressor(
-            n_estimators=260, learning_rate=0.045, max_depth=3,
-            random_state=SEED, loss="squared_error",
-        ),
-    }
+    candidates = candidate_models()
     comparisons = {}
     deployed_model = None
     deployed_predictions = None

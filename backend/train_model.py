@@ -91,6 +91,28 @@ def _sensor_row_to_telemetry(values: list[float]) -> dict:
     }
 
 
+def parse_cmapss(source_bytes: bytes) -> dict[int, list[tuple[int, list[float]]]]:
+    """Parse a CMAPSS train/test text file into cycle-sorted (cycle, 21 sensors) rows per engine."""
+    by_engine: dict[int, list[tuple[int, list[float]]]] = {}
+    for line in source_bytes.decode("utf-8", errors="strict").splitlines():
+        parts = line.strip().split()
+        if len(parts) < 26:
+            continue
+        engine_id = int(float(parts[0]))
+        cycle = int(float(parts[1]))
+        sensors = [float(value) for value in parts[5:26]]
+        by_engine.setdefault(engine_id, []).append((cycle, sensors))
+    return {engine_id: sorted(rows, key=lambda item: item[0]) for engine_id, rows in by_engine.items()}
+
+
+def window_features(engine_id: int, rows: list[tuple[int, list[float]]]) -> list[float]:
+    """Feature vector for one window of (cycle, sensors) rows, identical for training and testing."""
+    machine_types = list(PROFILES)
+    machine_type = machine_types[engine_id % len(machine_types)]
+    features = build_features([_sensor_row_to_telemetry(sensors) for _, sensors in rows], machine_type)
+    return [float(features[name]) for name in FEATURE_NAMES]
+
+
 def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, np.ndarray, str]:
     if not CMAPSS_ZIP.exists() and not CMAPSS_TXT.exists():
         raise FileNotFoundError(
@@ -106,32 +128,16 @@ def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, np.nd
             source_bytes = zf.read(candidates[0])
     else:
         source_bytes = CMAPSS_TXT.read_bytes()
-    raw = source_bytes.decode("utf-8", errors="strict").splitlines()
-
-    by_engine: dict[int, list[tuple[int, list[float]]]] = {}
-    for line in raw:
-        parts = line.strip().split()
-        if len(parts) < 26:
-            continue
-        engine_id = int(float(parts[0]))
-        cycle = int(float(parts[1]))
-        sensors = [float(value) for value in parts[5:26]]
-        by_engine.setdefault(engine_id, []).append((cycle, sensors))
+    by_engine = parse_cmapss(source_bytes)
 
     xs: list[list[float]] = []
     ys: list[float] = []
     groups: list[int] = []
-    machine_types = list(PROFILES)
     for engine_id, sequence in by_engine.items():
-        sequence = sorted(sequence, key=lambda item: item[0])
         max_cycle = sequence[-1][0]
-        machine_type = machine_types[engine_id % len(machine_types)]
         for idx in range(window, len(sequence) + 1, 3):
-            rows = [_sensor_row_to_telemetry(sensors) for _, sensors in sequence[idx - window : idx]]
-            features = build_features(rows, machine_type)
-            rul = max(0.0, float(max_cycle - sequence[idx - 1][0]))
-            xs.append([float(features[name]) for name in FEATURE_NAMES])
-            ys.append(rul)
+            xs.append(window_features(engine_id, sequence[idx - window : idx]))
+            ys.append(max(0.0, float(max_cycle - sequence[idx - 1][0])))
             groups.append(engine_id)
 
     if len(xs) < 100 or len(set(groups)) < 6:
