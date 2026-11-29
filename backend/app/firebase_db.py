@@ -6,9 +6,17 @@ from typing import Any
 
 import firebase_admin
 from firebase_admin import credentials, firestore
+from google.auth.credentials import AnonymousCredentials
 
 
 DEFAULT_PROJECT_ID = "surprice-predictive-maintenance"
+
+
+class EmulatorCredential(credentials.Base):
+    """Anonymous credential used only when FIRESTORE_EMULATOR_HOST is set."""
+
+    def get_credential(self) -> AnonymousCredentials:
+        return AnonymousCredentials()
 
 
 def init_firebase() -> None:
@@ -22,7 +30,9 @@ def init_firebase() -> None:
     options = {"projectId": project_id}
     try:
         if emulator_host:
-            firebase_admin.initialize_app(options=options)
+            # The emulator accepts unauthenticated requests; without an explicit credential the Admin SDK
+            # would demand Application Default Credentials and fail on machines without gcloud.
+            firebase_admin.initialize_app(EmulatorCredential(), options=options)
         elif credential_path:
             path = Path(credential_path).expanduser()
             firebase_admin.initialize_app(credentials.Certificate(path), options=options)
