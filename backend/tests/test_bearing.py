@@ -127,6 +127,14 @@ class BearingInferenceTests(unittest.TestCase):
         self.assertTrue(rec["requiresOperatorDate"])
         self.assertIn("not a confirmed failure date", rec["summary"])
 
+    def test_estimate_basis_is_reported_honestly(self):
+        rows = fixture_history(12)
+        self.assertEqual(bearing.predict(self.artifact, rows, 1)["estimateBasis"], "vibration_features")
+        age = {**self.artifact, "model": AgeBaseline().fit(None, None, [100, 140])}
+        result = bearing.predict(age, rows, 1)
+        self.assertEqual((result["estimateBasis"], result["rulValue"]), ("age", 120 - 11))
+        self.assertIn("not in this number", result["summary"])
+
     def test_recommendation_thresholds(self):
         base = {"status": "ok", "rulValue": 100, "referenceLifeMinutes": 140.0}
         self.assertEqual(bearing.recommendation({**base, "healthIndicator": 1.2})["priority"], "planned")

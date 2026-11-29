@@ -244,5 +244,9 @@ def predict(artifact: dict | None, history: list[dict], condition: int | None) -
         **common, "status": "ok", "rulValue": int(round(estimate)),
         "elapsedMinutes": int(vector["elapsed_minutes"]), "healthIndicator": health_indicator(vector),
         "referenceLifeMinutes": artifact["referenceLifeMinutes"][str(condition)],
-        "summary": "Estimated remaining accelerated-test minutes from vibration recorded so far.",
+        "estimateBasis": "age" if isinstance(artifact["model"], AgeBaseline) else "vibration_features",
+        "summary": ("Age-based estimate: median life of the training bearings minus elapsed test-minutes. Vibration is "
+                    "reflected in the health indicator, not in this number."
+                    if isinstance(artifact["model"], AgeBaseline) else
+                    "Estimated remaining accelerated-test minutes from vibration features recorded so far."),
     }

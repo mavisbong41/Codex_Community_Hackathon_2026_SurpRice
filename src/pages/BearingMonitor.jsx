@@ -96,7 +96,8 @@ export default function BearingMonitor() {
         <Label>Remaining accelerated-test life</Label>
         <Value $color={priorityColor[recommendation.priority]}>{bearingRulText(prediction)}</Value>
         <Sub>{statusLabel(prediction.status)} · {asset.records} recordings ingested (1 per minute){prediction.elapsedMinutes != null ? ` · ${prediction.elapsedMinutes} test-minutes elapsed` : ''}</Sub>
-        <Sub>{prediction.healthIndicator != null ? `Vibration RMS ${prediction.healthIndicator}× this bearing's own baseline (first 10 recordings).` : prediction.summary}</Sub>
+        <Sub>{prediction.summary}</Sub>
+        {prediction.healthIndicator != null && <Sub>Vibration RMS {prediction.healthIndicator}× this bearing&apos;s own baseline (first 10 recordings).</Sub>}
       </Card>
       <Card>
         <Label>Model and unit</Label>
