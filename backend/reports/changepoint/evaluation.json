@@ -1,0 +1,249 @@
+{
+  "method": "robust_cusum_v1",
+  "config": {
+    "baseline_size": 30,
+    "min_monitor_size": 10,
+    "max_missing_ratio": 0.5,
+    "hampel_window": 7,
+    "spike_z": 4.0,
+    "z_clip": 3.0,
+    "k": 1.25,
+    "h": 12.0,
+    "impaired_z": 6.0,
+    "recent_window": 10
+  },
+  "split": "heldout",
+  "seeds": [
+    1000,
+    1199
+  ],
+  "windowMinutes": 150,
+  "lateThresholdMinutes": 30,
+  "data": "Simulated minute telemetry from backend/seed.py machine profiles with injected onsets; not field data.",
+  "results": {
+    "normal": {
+      "robust_cusum_v1": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        },
+        "onsetErrorMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        },
+        "impairedAtEnd": 0
+      },
+      "legacy": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    },
+    "gradual": {
+      "robust_cusum_v1": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": 12.0,
+          "p90": 16,
+          "max": 20
+        },
+        "onsetErrorMinutes": {
+          "median": 3.0,
+          "p90": 7,
+          "max": 17
+        },
+        "impairedAtEnd": 200
+      },
+      "legacy": {
+        "runs": 200,
+        "detected": 177,
+        "falsePositives": 0,
+        "falseNegatives": 23,
+        "late": 146,
+        "delayMinutes": {
+          "median": 45,
+          "p90": 63,
+          "max": 74
+        }
+      }
+    },
+    "sudden": {
+      "robust_cusum_v1": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": 10.0,
+          "p90": 10,
+          "max": 10
+        },
+        "onsetErrorMinutes": {
+          "median": 4.0,
+          "p90": 7,
+          "max": 20
+        },
+        "impairedAtEnd": 200
+      },
+      "legacy": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 200,
+        "late": 0,
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    },
+    "spikes": {
+      "robust_cusum_v1": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        },
+        "onsetErrorMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        },
+        "impairedAtEnd": 0
+      },
+      "legacy": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 200,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    },
+    "missing_normal": {
+      "robust_cusum_v1": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        },
+        "onsetErrorMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        },
+        "impairedAtEnd": 0
+      },
+      "legacy": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    },
+    "missing_gradual": {
+      "robust_cusum_v1": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 1,
+        "delayMinutes": {
+          "median": 16.0,
+          "p90": 25,
+          "max": 31
+        },
+        "onsetErrorMinutes": {
+          "median": 4.0,
+          "p90": 9,
+          "max": 19
+        },
+        "impairedAtEnd": 200
+      },
+      "legacy": {
+        "runs": 200,
+        "detected": 178,
+        "falsePositives": 0,
+        "falseNegatives": 22,
+        "late": 156,
+        "delayMinutes": {
+          "median": 45.0,
+          "p90": 64,
+          "max": 72
+        }
+      }
+    },
+    "noisy_gradual": {
+      "robust_cusum_v1": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "delayMinutes": {
+          "median": 12.0,
+          "p90": 16,
+          "max": 20
+        },
+        "onsetErrorMinutes": {
+          "median": 3.0,
+          "p90": 8,
+          "max": 23
+        },
+        "impairedAtEnd": 200
+      },
+      "legacy": {
+        "runs": 200,
+        "detected": 25,
+        "falsePositives": 175,
+        "falseNegatives": 0,
+        "late": 2,
+        "delayMinutes": {
+          "median": 10,
+          "p90": 29,
+          "max": 38
+        }
+      }
+    }
+  }
+}
