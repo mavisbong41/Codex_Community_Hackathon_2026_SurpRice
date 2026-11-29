@@ -168,6 +168,10 @@ def fit_models(x: np.ndarray, y: np.ndarray, groups: np.ndarray, caps: dict) -> 
         cap = caps.get(name, {}).get("selectedCap")
         if cap is not None:
             models[f"{name} (all 100 training engines, cap {cap})"] = clone(estimator).fit(x[all_idx], _capped(y, cap))
+        if name != "Median baseline" and cap != SENSITIVITY_CAP:
+            # Pre-registered sensitivity analysis only; not selected by validation and not a deployment candidate.
+            models[f"{name} (all 100 training engines, cap {SENSITIVITY_CAP}, sensitivity only)"] = clone(estimator).fit(
+                x[all_idx], _capped(y, SENSITIVITY_CAP))
     return models, {"batch1Windows": int(len(batch1_idx)), "batch1Engines": int(len(np.unique(groups[batch1_idx]))),
                     "allWindows": int(len(y)), "allEngines": int(len(np.unique(groups))),
                     "batch1InternalTestEnginesUnused": int(len(np.unique(groups[test_idx])))}
@@ -202,7 +206,7 @@ def _plots(report: dict, labels: list[int], predictions: dict, output_dir: Path)
     import matplotlib.pyplot as plt
 
     y_true = np.asarray(labels, dtype=float)
-    shown = [name for name in predictions if "Median" not in name and ("Batch 1 partition" in name or "cap" in name)]
+    shown = [name for name in predictions if "Median" not in name and "Saved" not in name and "Batch 1 partition" not in name]
     fig, axes = plt.subplots(2, len(shown), figsize=(4.2 * len(shown), 8), constrained_layout=True, squeeze=False)
     for col, name in enumerate(shown):
         y_pred = predictions[name]
