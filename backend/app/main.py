@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+import hashlib
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .firebase_db import init_firebase
 from .implementation import implementation_readiness
+from . import bearing, bearing_repository
 from .repository import (
     calibrate_machine_reference,
     compute_prediction,
@@ -65,6 +68,28 @@ class RescheduleIn(BaseModel):
 
 
 class CompleteIn(BaseModel):
+    note: str | None = None
+
+
+class BearingAssetIn(BaseModel):
+    name: str | None = None
+    condition: int
+    dataSource: str = "real_measured_historical_replay"
+    sourceDataset: dict | None = None
+
+
+class BearingMeasurementIn(BaseModel):
+    sequence: int = Field(..., description="1-based recording index; must be the next one for this asset")
+    samplingRateHz: int
+    unit: str
+    horizontal: list[float]
+    vertical: list[float]
+    sourceFile: str | None = None
+
+
+class BearingInspectionIn(BaseModel):
+    scheduledFor: str
+    operatorConfirmed: bool = False
     note: str | None = None
 
 
@@ -194,3 +219,53 @@ def complete_action(action_id: str, payload: CompleteIn) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Maintenance action not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+# ---------------------------------------------------------------- real measured bearing assets
+def _bearing_call(fn, *args, missing="Bearing asset not found"):
+    try:
+        return fn(*args)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=missing) from None
+    except ValueError as exc:  # includes bearing.IncompatibleMeasurement
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@app.get("/api/bearing-assets")
+def bearing_assets() -> list[dict[str, Any]]:
+    return bearing_repository.list_assets()
+
+
+@app.get("/api/bearing-assets/{asset_id}")
+def bearing_asset(asset_id: str) -> dict[str, Any]:
+    return _bearing_call(bearing_repository.asset_summary, asset_id, True)
+
+
+@app.post("/api/bearing-assets/{asset_id}")
+def register_bearing_asset(asset_id: str, payload: BearingAssetIn) -> dict[str, Any]:
+    return _bearing_call(bearing_repository.register_asset, asset_id, payload.model_dump())
+
+
+@app.post("/api/bearing-assets/{asset_id}/measurements")
+def ingest_bearing_measurement(asset_id: str, payload: BearingMeasurementIn) -> dict[str, Any]:
+    return _bearing_call(bearing_repository.ingest, asset_id, payload.sequence, payload.horizontal, payload.vertical,
+                         payload.samplingRateHz, payload.unit, payload.sourceFile)
+
+
+@app.post("/api/bearing-assets/{asset_id}/measurements/csv")
+async def ingest_bearing_csv(asset_id: str, request: Request, sequence: int, samplingRateHz: int, unit: str,
+                             sourceFile: str | None = None) -> dict[str, Any]:
+    """Ingest one recording in the XJTU-SY CSV layout: a header row, then horizontal,vertical columns in g."""
+    body = await request.body()
+    try:
+        horizontal, vertical = bearing.parse_xjtu_csv_bytes(body)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return _bearing_call(bearing_repository.ingest, asset_id, sequence, horizontal, vertical, samplingRateHz, unit,
+                         sourceFile, hashlib.sha256(body).hexdigest())
+
+
+@app.post("/api/bearing-assets/{asset_id}/inspections")
+def schedule_bearing_inspection(asset_id: str, payload: BearingInspectionIn) -> dict[str, Any]:
+    return _bearing_call(bearing_repository.schedule_inspection, asset_id, payload.scheduledFor,
+                         payload.operatorConfirmed, payload.note)

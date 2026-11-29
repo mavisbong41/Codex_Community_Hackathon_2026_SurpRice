@@ -1,0 +1,132 @@
+"""Bearing asset API against the in-memory Firestore double. Signals are generated fixtures, not measured data."""
+
+import asyncio
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from fastapi import HTTPException
+
+from backend.app import bearing, bearing_repository, main, repository
+from backend.tests.test_bearing import ConstantModel, fixture_signal
+from backend.tests.test_maintenance_workflow import FakeFirestore
+
+ARTIFACT = {"version": "fixture-model", "model": ConstantModel(20.0), "features": bearing.MODEL_FEATURES,
+            "conditions": [1], "referenceLifeMinutes": {"1": 140.0}, "selected": "fixture",
+            "trainingBearings": ["fixture"], "targetUnit": bearing.RUL_UNIT}
+
+
+class FakeRequest:
+    def __init__(self, body: bytes):
+        self._body = body
+
+    async def body(self):
+        return self._body
+
+
+def measurement(sequence, scale=1.0):
+    return main.BearingMeasurementIn(sequence=sequence, samplingRateHz=25_600, unit="g",
+                                     horizontal=list(fixture_signal(0.3 * scale, seed=sequence)),
+                                     vertical=list(fixture_signal(0.25 * scale, seed=500 + sequence)),
+                                     sourceFile=f"{sequence}.csv")
+
+
+class BearingApiTests(unittest.TestCase):
+    def setUp(self):
+        self.database = FakeFirestore()
+        self.patches = [patch.object(repository, "db", return_value=self.database),
+                        patch.object(bearing_repository, "db", return_value=self.database),
+                        patch.object(bearing_repository, "load_model", return_value=ARTIFACT),
+                        patch.object(main, "init_firebase")]
+        for p in self.patches:
+            p.start()
+        main.register_bearing_asset("b1", main.BearingAssetIn(name="Fixture bearing", condition=1))
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def expect(self, status, fn, *args):
+        with self.assertRaises(HTTPException) as ctx:
+            fn(*args)
+        self.assertEqual(ctx.exception.status_code, status)
+        return ctx.exception.detail
+
+    def test_asset_metadata_marks_source_sensors_and_calibration(self):
+        asset = main.bearing_asset("b1")
+        self.assertEqual(asset["dataSource"], "real_measured_historical_replay")
+        self.assertIn("not live", asset["dataSourceLabel"])
+        self.assertEqual(set(asset["sensors"]["unavailable"]), {"temp", "load", "speed", "energy"})
+        self.assertEqual(asset["operatingCondition"]["rpm"], 2100)
+        self.assertFalse(asset["calibration"]["factoryCalibrated"])
+        self.assertEqual(asset["prediction"]["status"], "insufficient_data")
+        self.assertFalse(asset["recommendation"]["canSchedule"])
+
+    def test_chronological_ingestion_inference_and_rejections(self):
+        for sequence in range(1, 10):
+            result = main.ingest_bearing_measurement("b1", measurement(sequence))
+            self.assertEqual(result["prediction"]["status"], "insufficient_data")
+        detail = self.expect(422, main.ingest_bearing_measurement, "b1", measurement(12))
+        self.assertIn("expected sequence 10", detail)
+        bad_unit = measurement(10)
+        bad_unit.unit = "m/s^2"
+        self.assertIn("No unit conversion", self.expect(422, main.ingest_bearing_measurement, "b1", bad_unit))
+        bad_rate = measurement(10)
+        bad_rate.samplingRateHz = 12_800
+        self.expect(422, main.ingest_bearing_measurement, "b1", bad_rate)
+        short = measurement(10)
+        short.horizontal = short.horizontal[:100]
+        self.expect(422, main.ingest_bearing_measurement, "b1", short)
+        result = main.ingest_bearing_measurement("b1", measurement(10))
+        self.assertEqual((result["prediction"]["status"], result["prediction"]["rulValue"]), ("ok", 20))
+        self.assertEqual(result["prediction"]["rulUnit"], "accelerated_test_minutes")
+        asset = main.bearing_asset("b1")
+        self.assertEqual((asset["records"], len(asset["history"])), (10, 10))
+        self.assertAlmostEqual(np.median([h["hRmsRatio"] for h in asset["history"]]), 1.0, delta=0.1)
+        self.assertNotIn("lifeMinutes", str(asset))
+        self.expect(404, main.ingest_bearing_measurement, "missing", measurement(1))
+
+    def test_csv_ingestion_keeps_values_and_rejects_malformed_files(self):
+        h, v = fixture_signal(seed=1), fixture_signal(seed=2)
+        body = ("Horizontal_vibration_signals,Vertical_vibration_signals\n" +
+                "\n".join(f"{a:.17g},{b:.17g}" for a, b in zip(h, v))).encode()
+        result = asyncio.run(main.ingest_bearing_csv("b1", FakeRequest(body), 1, 25_600, "g", "1.csv"))
+        self.assertEqual(result["sequence"], 1)
+        stored = self.database.collection("bearing_assets/b1/records").document("000001").get().to_dict()
+        self.assertAlmostEqual(stored["h_rms"], bearing.record_features(bearing.Measurement(1, h, v))["h_rms"], places=5)
+        self.assertEqual(stored["source_file"], "1.csv")
+        for bad in (b"only-header\n", b"h,v\n1,2,3\n", b"h,v\nx,y\n"):
+            with self.assertRaises(HTTPException) as ctx:
+                asyncio.run(main.ingest_bearing_csv("b1", FakeRequest(bad), 2, 25_600, "g"))
+            self.assertEqual(ctx.exception.status_code, 422)
+
+    def test_unsupported_condition_and_duplicate_registration(self):
+        main.register_bearing_asset("b3", main.BearingAssetIn(condition=3))
+        for sequence in range(1, 11):
+            result = main.ingest_bearing_measurement("b3", measurement(sequence))
+        self.assertEqual(result["prediction"]["status"], "unsupported")
+        self.expect(422, main.schedule_bearing_inspection, "b3", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+        self.expect(422, main.register_bearing_asset, "b1", main.BearingAssetIn(condition=1))
+        self.expect(422, main.register_bearing_asset, "b9", main.BearingAssetIn(condition=9))
+
+    def test_operator_confirmed_inspection_lifecycle_is_persisted(self):
+        for sequence in range(1, 11):
+            main.ingest_bearing_measurement("b1", measurement(sequence))
+        self.assertIn("operatorConfirmed", self.expect(422, main.schedule_bearing_inspection, "b1",
+                                                       main.BearingInspectionIn(scheduledFor="2026-12-10")))
+        action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(
+            scheduledFor="2026-12-10", operatorConfirmed=True, note="Check outer race"))
+        self.assertEqual((action["rulUnit"], action["status"], action["priority"]), ("accelerated_test_minutes", "planned", "dueSoon"))
+        stored = self.database.collection("maintenance_actions").document(action["id"]).get().to_dict()
+        self.assertEqual((stored["asset_kind"], stored["date_source"]), ("bearing", "operator_chosen"))
+        moved = main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-12"))
+        done = main.complete_action(action["id"], main.CompleteIn(note="Outer race spall confirmed"))
+        self.assertEqual(moved["scheduledFor"], "2026-12-12")
+        self.assertEqual([e["type"] for e in done["history"]], ["scheduled", "rescheduled", "completed"])
+        self.assertEqual(main.bearing_asset("b1")["actions"][0]["status"], "completed")
+        # Rice-machine maintenance overview still works with a bearing action present.
+        self.assertIn("actions", main.maintenance_snapshot())
+
+
+if __name__ == "__main__":
+    unittest.main()

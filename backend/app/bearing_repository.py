@@ -1,0 +1,199 @@
+"""Firestore persistence for real measured bearing assets (historical replay of recorded data).
+
+Collections:
+- ``bearing_assets/{id}``: asset metadata, data source, sensors, operating condition, calibration status.
+- ``bearing_assets/{id}/records/{sequence}``: per-recording features computed at ingestion, with source file
+  name and SHA-256. Raw waveforms are not stored.
+- ``bearing_assets/{id}/predictions/{ts}``: model output after each ingested recording.
+Maintenance actions use the shared ``maintenance_actions`` collection with ``asset_kind = "bearing"``.
+
+Ingestion is strictly chronological (sequence = last + 1), so a replay can never see a future recording,
+and the asset never stores the bearing's total lifetime or failure time.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+from google.cloud.firestore_v1 import Query
+
+from . import bearing
+from .firebase_db import db, doc_to_dict, docs_to_dicts
+from .repository import _maintenance_action, _validated_date, utc_now
+
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_c1_v1.joblib"
+DATA_SOURCES = {
+    "real_measured_historical_replay": "Real measured laboratory data, replayed from recorded files (not live)",
+    "live_sensor": "Live equipment telemetry from a connected physical sensor",
+}
+
+
+@lru_cache(maxsize=1)
+def load_model() -> dict | None:
+    path = Path(os.getenv("SURPRICE_BEARING_MODEL") or MODEL_PATH)
+    if not path.exists():
+        return None
+    import joblib
+
+    artifact = joblib.load(path)
+    if artifact.get("targetUnit") != bearing.RUL_UNIT:
+        raise ValueError("Bearing model must predict accelerated_test_minutes")
+    return artifact
+
+
+def _asset_ref(asset_id: str):
+    return db().collection("bearing_assets").document(asset_id)
+
+
+def register_asset(asset_id: str, payload: dict) -> dict:
+    condition = payload.get("condition")
+    if condition not in bearing.OPERATING_CONDITIONS:
+        raise ValueError(f"condition must be one of {sorted(bearing.OPERATING_CONDITIONS)}")
+    source = payload.get("dataSource", "real_measured_historical_replay")
+    if source not in DATA_SOURCES:
+        raise ValueError(f"dataSource must be one of {sorted(DATA_SOURCES)}")
+    if _asset_ref(asset_id).get().exists:
+        raise ValueError(f"bearing asset '{asset_id}' already exists")
+    doc = {
+        "name": payload.get("name") or asset_id,
+        "bearing_type": "LDK UER204 deep-groove ball bearing",
+        "test_rig": "XJTU-SY accelerated life test rig",
+        "condition": condition,
+        "operating_condition": bearing.OPERATING_CONDITIONS[condition],
+        "data_source": source,
+        "source_dataset": payload.get("sourceDataset"),
+        "sampling_hz": bearing.SAMPLING_HZ,
+        "samples_per_record": bearing.SAMPLES_PER_RECORD,
+        "record_interval_minutes": bearing.RECORD_INTERVAL_MINUTES,
+        "unit": bearing.UNIT,
+        "last_sequence": 0,
+        "created_at": utc_now(),
+    }
+    _asset_ref(asset_id).set(doc)
+    return asset_summary(asset_id)
+
+
+def _records(asset_id: str) -> list[dict]:
+    snapshots = list(_asset_ref(asset_id).collection("records").order_by("sequence").stream())
+    return docs_to_dicts(snapshots)
+
+
+def ingest(asset_id: str, sequence: int, horizontal, vertical, sampling_rate_hz, unit, source_file: str | None = None,
+           raw_sha256: str | None = None) -> dict:
+    """Validate one recording, store its features, and run inference on recordings up to this one."""
+    snapshot = _asset_ref(asset_id).get()
+    if not snapshot.exists:
+        raise KeyError(asset_id)
+    asset = doc_to_dict(snapshot)
+    measurement = bearing.validate_measurement(sequence, horizontal, vertical, sampling_rate_hz, unit)
+    expected = int(asset["last_sequence"]) + 1
+    if sequence != expected:
+        raise bearing.IncompatibleMeasurement(
+            f"recordings must arrive in order: expected sequence {expected}, got {sequence}")
+    features = bearing.record_features(measurement)
+    record = {**features, "source_file": source_file, "raw_sha256": raw_sha256 or _signal_sha(measurement),
+              "ingested_at": utc_now()}
+    _asset_ref(asset_id).collection("records").document(f"{sequence:06d}").set(record)
+    _asset_ref(asset_id).update({"last_sequence": sequence, "updated_at": utc_now()})
+    history = _records(asset_id)
+    prediction = bearing.predict(load_model(), history, asset["condition"])
+    prediction["ts"] = utc_now()
+    prediction["sequence"] = sequence
+    _asset_ref(asset_id).collection("predictions").document(f"{sequence:06d}").set(prediction)
+    return {"sequence": sequence, "elapsedMinutes": features["elapsedMinutes"], "prediction": prediction}
+
+
+def _signal_sha(measurement: bearing.Measurement) -> str:
+    return hashlib.sha256(measurement.horizontal.tobytes() + measurement.vertical.tobytes()).hexdigest()
+
+
+def latest_prediction(asset_id: str) -> dict | None:
+    snapshots = list(_asset_ref(asset_id).collection("predictions").order_by(
+        "sequence", direction=Query.DESCENDING).limit(1).stream())
+    return docs_to_dicts(snapshots)[0] if snapshots else None
+
+
+def asset_actions(asset_id: str) -> list[dict]:
+    snapshots = db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING).stream()
+    return [_maintenance_action(row) for row in docs_to_dicts(list(snapshots)) if row.get("machine_id") == asset_id]
+
+
+def asset_summary(asset_id: str, include_history: bool = False) -> dict:
+    snapshot = _asset_ref(asset_id).get()
+    if not snapshot.exists:
+        raise KeyError(asset_id)
+    asset = doc_to_dict(snapshot)
+    model = load_model()
+    prediction = latest_prediction(asset_id) or bearing.predict(model, [], asset["condition"])
+    supported = bool(model and asset["condition"] in model["conditions"])
+    summary = {
+        "id": asset_id, "name": asset["name"], "kind": "bearing",
+        "bearingType": asset["bearing_type"], "testRig": asset["test_rig"],
+        "dataSource": asset["data_source"], "dataSourceLabel": DATA_SOURCES[asset["data_source"]],
+        "sourceDataset": asset.get("source_dataset"),
+        "operatingCondition": {"id": asset["condition"], **asset["operating_condition"]},
+        "sensors": {
+            "measured": {name: {"unit": unit, "samplingHz": asset["sampling_hz"],
+                                "samplesPerRecord": asset["samples_per_record"]}
+                         for name, unit in bearing.MEASURED_CHANNELS.items()},
+            "unavailable": list(bearing.UNAVAILABLE_CHANNELS),
+        },
+        "recordIntervalMinutes": asset["record_interval_minutes"], "records": int(asset["last_sequence"]),
+        "model": {"version": model["version"] if model else None, "selected": model.get("selected") if model else None,
+                  "trainingBearings": model.get("trainingBearings") if model else None,
+                  "supportsCondition": supported, "rulUnit": bearing.RUL_UNIT, "rulBasis": bearing.RUL_BASIS},
+        "calibration": {
+            "status": "test_rig_only",
+            "factoryCalibrated": False,
+            "note": "Trained and evaluated on accelerated laboratory tests of the same bearing type and rig. "
+                    "Not calibrated to rice-factory duty cycles; RUL is not a factory deadline.",
+        },
+        "prediction": prediction,
+        "recommendation": bearing.recommendation(prediction),
+        "actions": asset_actions(asset_id),
+    }
+    if include_history:
+        records = _records(asset_id)
+        h0 = v0 = None
+        if len(records) >= bearing.BASELINE_RECORDS:
+            h0 = float(np.median([r["h_rms"] for r in records[:bearing.BASELINE_RECORDS]]))
+            v0 = float(np.median([r["v_rms"] for r in records[:bearing.BASELINE_RECORDS]]))
+        summary["history"] = [{
+            "sequence": r["sequence"], "elapsedMinutes": r["elapsedMinutes"],
+            "hRms": r["h_rms"], "vRms": r["v_rms"], "hKurtosis": r["h_kurtosis"], "vKurtosis": r["v_kurtosis"],
+            "hRmsRatio": round(r["h_rms"] / h0, 4) if h0 else None, "vRmsRatio": round(r["v_rms"] / v0, 4) if v0 else None,
+        } for r in records]
+    return summary
+
+
+def list_assets() -> list[dict]:
+    return [asset_summary(row["id"]) for row in docs_to_dicts(list(db().collection("bearing_assets").stream()))]
+
+
+def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: bool, note: str | None = None) -> dict:
+    """Record an operator-scheduled inspection. The date is the operator's choice, never derived from RUL."""
+    if not operator_confirmed:
+        raise ValueError("operatorConfirmed must be true: bearing RUL is an accelerated-test estimate, so an operator "
+                         "must choose and confirm any inspection date")
+    summary = asset_summary(asset_id)
+    prediction = summary["prediction"]
+    if prediction.get("status") != "ok":
+        raise ValueError(f"No reliable bearing estimate ({prediction.get('status')}); review the asset first")
+    scheduled_for = _validated_date(scheduled_for)
+    created_at = utc_now()
+    doc = db().collection("maintenance_actions").document()
+    row = {
+        "id": doc.id, "machine_id": asset_id, "asset_kind": "bearing",
+        "scheduled_for": scheduled_for, "priority": summary["recommendation"]["priority"],
+        "rul_value": prediction["rulValue"], "rul_unit": bearing.RUL_UNIT, "rul_basis": bearing.RUL_BASIS,
+        "action": "Inspect bearing (operator-scheduled review of vibration estimate)",
+        "date_source": "operator_chosen", "status": "planned", "created_at": created_at, "updated_at": created_at,
+        "history": [{"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for,
+                     "note": note or "Operator confirmed inspection date; not derived from RUL"}],
+    }
+    doc.set(row)
+    return _maintenance_action(row)

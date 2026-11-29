@@ -83,6 +83,26 @@ def read_xjtu_csv(path) -> tuple[np.ndarray, np.ndarray]:
     return data[:, 0], data[:, 1]
 
 
+def parse_xjtu_csv_bytes(body: bytes) -> tuple[np.ndarray, np.ndarray]:
+    """Parse an uploaded XJTU-SY-format CSV (header + two numeric columns). Values are kept as recorded."""
+    import io
+
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise IncompatibleMeasurement("CSV must be UTF-8 text") from None
+    lines = text.strip().splitlines()
+    if len(lines) < 2:
+        raise IncompatibleMeasurement("CSV needs a header row and data rows")
+    try:
+        data = np.loadtxt(io.StringIO("\n".join(lines[1:])), delimiter=",", dtype=float, ndmin=2)
+    except ValueError:
+        raise IncompatibleMeasurement("CSV data rows must be two numeric columns: horizontal,vertical") from None
+    if data.shape[1] != 2:
+        raise IncompatibleMeasurement("CSV must have exactly two columns: horizontal,vertical")
+    return data[:, 0], data[:, 1]
+
+
 def _channel_features(signal: np.ndarray) -> dict:
     centered = signal - signal.mean()
     std = float(centered.std())
