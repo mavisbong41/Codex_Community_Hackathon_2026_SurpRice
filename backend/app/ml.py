@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from backend.app import profiles
 from backend.app.changepoint import detect_degradation, worse_state
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -29,19 +30,9 @@ FEATURE_NAMES = [
     "machine_type_code",
 ]
 
-TYPE_BASE_RUL = {
-    "husker": 280,
-    "milling": 300,
-    "conveyor": 240,
-    "palletize": 220,
-}
-
-TYPE_CODE = {
-    "husker": 0,
-    "milling": 1,
-    "conveyor": 2,
-    "palletize": 3,
-}
+# Derived from backend/config/machine_profiles.json (see backend/app/profiles.py).
+TYPE_BASE_RUL = profiles.base_rul_hours()
+TYPE_CODE = profiles.type_codes()
 
 DEFAULT_VALIDATION = {"mae": None, "rmse": None, "r2": None, "unit": None}
 
@@ -144,7 +135,8 @@ def build_features(rows: list[dict], machine_type: str | None = None) -> dict:
         "load_variance": _variance(load),
         "energy_delta": (energy[-1] - energy[-8]) if len(energy) >= 8 else 0,
         "recent_anomalies": anomalies,
-        "machine_type_code": TYPE_CODE.get(machine_type or "", 2),
+        # None is only used by CMAPSS paths (legacy benchmark uses real type names; v2 drops the column).
+        "machine_type_code": profiles.profile(machine_type)["modelTypeCode"] if machine_type else TYPE_CODE["conveyor"],
         "latest": rows[-1] if rows else {},
     }
     return features
@@ -212,7 +204,7 @@ def _fallback_rul(machine_type: str, features: dict) -> float:
         + anomaly_risk * 0.13
         + slope_risk * 0.08
     )
-    base_rul = TYPE_BASE_RUL.get(machine_type, 240)
+    base_rul = profiles.profile(machine_type)["baseRulHours"]
     return max(12, base_rul - total_risk * 2.2)
 
 
@@ -244,7 +236,8 @@ def _explain(artifact: dict | None, features: dict) -> list[dict]:
     return [{"label": name, "impact": round(min(100, impact))} for name, impact in ranked]
 
 
-def predict(machine: dict, rows: list[dict], history: list[dict] | None = None) -> dict:
+def predict(machine: dict, rows: list[dict], history: list[dict] | None = None,
+            reference: dict | None = None) -> dict:
     """Predict RUL from ``rows``; assess degradation on ``history`` (a longer window) when given."""
     machine_type = machine.get("type", "conveyor")
     features = build_features(rows, machine_type)
@@ -261,14 +254,15 @@ def predict(machine: dict, rows: list[dict], history: list[dict] | None = None) 
         rul_unit, rul_basis = "hours", "heuristic_demo"
 
     rul_value = max(0, round(raw_rul))
-    degradation = detect_degradation(history if history is not None else rows)
+    profiles.profile(machine_type)  # Unregistered machine types fail closed before any scoring.
+    degradation = detect_degradation(history if history is not None else rows, reference=reference)
 
     if rul_unit == "cycles":
         health = None
         state = "Uncalibrated"
         confidence = None
     else:
-        base_rul = TYPE_BASE_RUL.get(machine_type, 240)
+        base_rul = profiles.profile(machine_type)["baseRulHours"]
         rul_value = max(12, min(base_rul + 80, rul_value))
         health = max(5, min(99, round((rul_value / max(base_rul, 1)) * 100)))
         if health < 65 or rul_value < 96:

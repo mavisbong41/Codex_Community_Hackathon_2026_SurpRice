@@ -65,8 +65,15 @@ class Collection:
         self._limit = count
         return self
 
+    def where(self, key, op, value):
+        self.__dict__.setdefault("_filters", []).append((key, op, value))
+        return self
+
     def stream(self):
         entries = list(self.rows.items())
+        checks = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, "==": lambda a, b: a == b}
+        for key, op, value in self.__dict__.pop("_filters", []):
+            entries = [item for item in entries if key in item[1] and checks[op](item[1][key], value)]
         if self._sort_key:
             entries.sort(key=lambda item: item[1].get(self._sort_key, ""), reverse=self._reverse)
         if self._limit is not None:

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from .firebase_db import init_firebase
 from .implementation import implementation_readiness
 from .repository import (
+    calibrate_machine_reference,
     compute_prediction,
     dashboard,
     get_machine,
@@ -54,6 +55,11 @@ class MaintenanceIn(BaseModel):
     action: str | None = None
 
 
+class ReferenceIn(BaseModel):
+    start: str = Field(..., description="ISO timestamp of the first healthy reading")
+    end: str = Field(..., description="ISO timestamp of the last healthy reading")
+
+
 class RescheduleIn(BaseModel):
     scheduledFor: str
 
@@ -93,6 +99,19 @@ def machine(machine_id: str) -> dict[str, Any]:
     if not item:
         raise HTTPException(status_code=404, detail="Machine not found")
     return item
+
+
+@app.post("/api/machines/{machine_id}/healthy-reference")
+def healthy_reference(machine_id: str, payload: ReferenceIn) -> dict[str, Any]:
+    """Calibrate the machine's healthy reference from a period an operator confirms was healthy."""
+    try:
+        reference = calibrate_machine_reference(machine_id, payload.start, payload.end)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Machine not found") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    compute_prediction(machine_id)
+    return reference
 
 
 @app.get("/api/machines/{machine_id}/health")

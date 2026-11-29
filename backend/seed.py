@@ -12,31 +12,16 @@ if str(ROOT) not in sys.path:
 
 from backend.app.firebase_db import reset_collection, reset_subcollection
 from backend.app.ml import artifact_unit, load_artifact
-from backend.app.repository import compute_prediction, insert_model_run, insert_telemetry, upsert_machine
+from backend.app import profiles
+from backend.app.repository import (
+    calibrate_machine_reference, compute_prediction, insert_model_run, insert_telemetry, upsert_machine,
+)
 
 random.seed(42)
 
-MACHINES = [
-    ("line1-husker", "line1", "husker", "Line 1 · Paddy Husker 01", "455 kg/h"),
-    ("line1-milling", "line1", "milling", "Line 1 · Rice Milling Unit 01", "820 kg/h"),
-    ("line1-conveyor", "line1", "conveyor", "Line 1 · Conveyor Belt 01", "1.2 m/s"),
-    ("line1-palletize", "line1", "palletize", "Line 1 · Palletizing Robot 01", "19 boxes/min"),
-    ("line2-husker", "line2", "husker", "Line 2 · Paddy Husker 02", "460 kg/h"),
-    ("line2-milling", "line2", "milling", "Line 2 · Rice Milling Unit 02", "805 kg/h"),
-    ("line2-conveyor", "line2", "conveyor", "Line 2 · Conveyor Belt 02", "1.1 m/s"),
-    ("line2-palletize", "line2", "palletize", "Line 2 · Palletizing Robot 02", "17 boxes/min"),
-    ("line3-husker", "line3", "husker", "Line 3 · Paddy Husker 03", "458 kg/h"),
-    ("line3-milling", "line3", "milling", "Line 3 · Rice Milling Unit 03", "812 kg/h"),
-    ("line3-conveyor", "line3", "conveyor", "Line 3 · Conveyor Belt 03", "1.3 m/s"),
-    ("line3-palletize", "line3", "palletize", "Line 3 · Palletizing Robot 03", "18 boxes/min"),
-]
-
-TYPE_PROFILE = {
-    "husker": {"temp": 44, "vib": 0.85, "load": 76, "energy": 11.2, "speed": 455},
-    "milling": {"temp": 42, "vib": 0.72, "load": 74, "energy": 12.6, "speed": 810},
-    "conveyor": {"temp": 37, "vib": 0.55, "load": 68, "energy": 7.4, "speed": 1.1},
-    "palletize": {"temp": 39, "vib": 0.62, "load": 70, "energy": 9.8, "speed": 18},
-}
+# Demo machine instances and telemetry profiles: backend/config/machine_profiles.json
+MACHINES = profiles.demo_machines()
+TYPE_PROFILE = profiles.demo_telemetry()
 
 
 def generate_row(machine_id: str, machine_type: str, minute: int, ts: datetime) -> tuple:
@@ -134,7 +119,12 @@ def main() -> None:
         }
     )
 
+    # Demo assumption: the first 40 seeded minutes are healthy by construction (seeded degradation starts at
+    # minute 70 or later), so they stand in for an operator-confirmed healthy period.
     for machine_id, *_ in MACHINES:
+        calibrate_machine_reference(
+            machine_id, start.isoformat(timespec="seconds"),
+            (start + timedelta(minutes=39)).isoformat(timespec="seconds"), source="demo_seed_known_healthy")
         compute_prediction(machine_id)
 
     print("Seeded Firebase Firestore with machines, telemetry, model-backed predictions, and training metrics.")

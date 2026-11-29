@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from backend.app import profiles
 from backend.app.ml import FEATURE_NAMES, MODEL_DIR, MODEL_PATH, MODEL_VERSION, TYPE_CODE, build_features
 from backend.evaluation import evaluate, save_evaluation
 
@@ -25,11 +26,13 @@ CMAPSS_MODEL_PATH = MODEL_DIR / "cmapss_fd001_regressor.joblib"
 DATASET_NAME = "NASA CMAPSS FD001"
 RANDOM_SEED = 17
 
+# Synthetic rice-machinery profiles from backend/config/machine_profiles.json (order is significant:
+# the legacy CMAPSS benchmark maps engine_id % 4 onto this order).
 PROFILES = {
-    "husker": {"temp": 44.0, "vibration": 0.85, "load": 76.0, "energy": 11.2, "base_rul": 280},
-    "milling": {"temp": 42.0, "vibration": 0.72, "load": 74.0, "energy": 12.6, "base_rul": 300},
-    "conveyor": {"temp": 37.0, "vibration": 0.55, "load": 68.0, "energy": 7.4, "base_rul": 240},
-    "palletize": {"temp": 39.0, "vibration": 0.62, "load": 70.0, "energy": 9.8, "base_rul": 220},
+    name: {"temp": float(p["demoTelemetry"]["temp"]), "vibration": float(p["demoTelemetry"]["vib"]),
+           "load": float(p["demoTelemetry"]["load"]), "energy": float(p["demoTelemetry"]["energy"]),
+           "base_rul": p["baseRulHours"]}
+    for name, p in profiles.machine_types().items()
 }
 
 

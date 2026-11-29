@@ -9,10 +9,12 @@ from google.cloud.firestore_v1 import Query
 from google.cloud.firestore_v1 import ArrayUnion
 
 from .firebase_db import db, doc_to_dict, docs_to_dicts
+from . import profiles
+from .changepoint import calibrate_healthy_reference
 from .ml import MODEL_READINESS, MODEL_VERSION, model_status, predict
 
 
-LINE_IDS = ("line1", "line2", "line3")
+LINE_IDS = profiles.line_ids()
 
 
 def utc_now() -> str:
@@ -64,6 +66,45 @@ def get_machine(machine_id: str) -> dict | None:
     return doc_to_dict(_machine_ref(machine_id).get())
 
 
+def get_telemetry_range(machine_id: str, start: str, end: str) -> list[dict]:
+    snapshots = list(
+        _machine_ref(machine_id)
+        .collection("telemetry")
+        .where("ts", ">=", start)
+        .where("ts", "<=", end)
+        .order_by("ts")
+        .stream()
+    )
+    rows = docs_to_dicts(snapshots)
+    for row in rows:
+        row["time"] = _time_label(row.get("ts"))
+    return rows
+
+
+def reference_summary(reference: dict | None) -> dict | None:
+    if not reference:
+        return None
+    return {"from": reference.get("from"), "to": reference.get("to"), "source": reference.get("source"),
+            "calibratedAt": reference.get("calibratedAt"),
+            "signals": sorted((reference.get("signals") or {}).keys())}
+
+
+def calibrate_machine_reference(machine_id: str, start: str, end: str, source: str = "operator_confirmed_window") -> dict:
+    """Store a healthy reference calibrated from telemetry the operator confirms was healthy.
+
+    Raises KeyError for an unknown machine and ValueError when the window is too short or not stable.
+    """
+    if not get_machine(machine_id):
+        raise KeyError(machine_id)
+    if start >= end:
+        raise ValueError("start must be before end")
+    rows = get_telemetry_range(machine_id, start, end)
+    reference = calibrate_healthy_reference(rows, source=source)
+    reference["calibratedAt"] = utc_now()
+    _machine_ref(machine_id).update({"healthy_reference": reference})
+    return reference
+
+
 def upsert_machine(machine: dict[str, Any]) -> None:
     machine_id = machine["id"]
     payload = {key: value for key, value in machine.items() if key != "id"}
@@ -109,7 +150,7 @@ def compute_prediction(machine_id: str) -> dict:
     # RUL features keep their 90-minute window; degradation detection gets a longer history so its
     # baseline is less likely to already contain the change.
     history = get_telemetry(machine_id, DEGRADATION_HISTORY_MINUTES)
-    result = predict(machine, history[-90:], history)
+    result = predict(machine, history[-90:], history, machine.get("healthy_reference"))
     ts = utc_now()
     status = _status_from_state(result["state"])
     _machine_ref(machine_id).collection("predictions").document(ts.replace(":", "-")).set(
@@ -173,7 +214,7 @@ def machine_health(machine_id: str) -> dict:
     status = _status_from_state(prediction["state"])
     score = prediction["healthScore"]
     metrics = [max(0, min(100, score + offset)) for offset in [-5, -3, -2, 0, -1, 1, 0]] if score is not None else [None] * 7
-    speed_unit = "m/s" if machine["type"] == "conveyor" else "boxes/min" if machine["type"] == "palletize" else "kg/h"
+    speed_unit = profiles.profile(machine["type"])["speedUnit"]
     return {
         "id": machine_id,
         "name": machine["name"],
@@ -185,6 +226,7 @@ def machine_health(machine_id: str) -> dict:
         "vibration": f"{float(latest.get('vibration') or 0):.1f} mm/s",
         "healthScore": prediction["healthScore"],
         "metrics": metrics,
+        "healthyReference": reference_summary(machine.get("healthy_reference")),
     }
 
 

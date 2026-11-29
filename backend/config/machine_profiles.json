@@ -1,0 +1,55 @@
+{
+  "_comment": "Machine types, sensors and demo instances. See backend/README.md 'Machine profiles' before editing.",
+  "requiredSensors": {
+    "temp": {"unit": "°C", "cadence": "1 reading per minute", "use": "RUL features, degradation detection"},
+    "vibration": {"unit": "mm/s RMS", "cadence": "1 reading per minute", "use": "RUL features, degradation detection"},
+    "load": {"unit": "% of rated load", "cadence": "1 reading per minute", "use": "RUL features only"},
+    "energy": {"unit": "kWh per interval", "cadence": "1 reading per minute", "use": "RUL features only"},
+    "speed": {"unit": "type-specific (speedUnit)", "cadence": "1 reading per minute", "use": "display only"}
+  },
+  "types": {
+    "husker": {
+      "label": "Paddy husker",
+      "modelTypeCode": 0,
+      "baseRulHours": 280,
+      "speedUnit": "kg/h",
+      "demoTelemetry": {"temp": 44.0, "vib": 0.85, "load": 76.0, "energy": 11.2, "speed": 455}
+    },
+    "milling": {
+      "label": "Rice milling unit",
+      "modelTypeCode": 1,
+      "baseRulHours": 300,
+      "speedUnit": "kg/h",
+      "demoTelemetry": {"temp": 42.0, "vib": 0.72, "load": 74.0, "energy": 12.6, "speed": 810}
+    },
+    "conveyor": {
+      "label": "Conveyor belt",
+      "modelTypeCode": 2,
+      "baseRulHours": 240,
+      "speedUnit": "m/s",
+      "demoTelemetry": {"temp": 37.0, "vib": 0.55, "load": 68.0, "energy": 7.4, "speed": 1.1}
+    },
+    "palletize": {
+      "label": "Palletizing robot",
+      "modelTypeCode": 3,
+      "baseRulHours": 220,
+      "speedUnit": "boxes/min",
+      "demoTelemetry": {"temp": 39.0, "vib": 0.62, "load": 70.0, "energy": 9.8, "speed": 18}
+    }
+  },
+  "lines": ["line1", "line2", "line3"],
+  "demoMachines": [
+    {"id": "line1-husker", "line": "line1", "type": "husker", "name": "Line 1 · Paddy Husker 01", "ratedSpeed": "455 kg/h"},
+    {"id": "line1-milling", "line": "line1", "type": "milling", "name": "Line 1 · Rice Milling Unit 01", "ratedSpeed": "820 kg/h"},
+    {"id": "line1-conveyor", "line": "line1", "type": "conveyor", "name": "Line 1 · Conveyor Belt 01", "ratedSpeed": "1.2 m/s"},
+    {"id": "line1-palletize", "line": "line1", "type": "palletize", "name": "Line 1 · Palletizing Robot 01", "ratedSpeed": "19 boxes/min"},
+    {"id": "line2-husker", "line": "line2", "type": "husker", "name": "Line 2 · Paddy Husker 02", "ratedSpeed": "460 kg/h"},
+    {"id": "line2-milling", "line": "line2", "type": "milling", "name": "Line 2 · Rice Milling Unit 02", "ratedSpeed": "805 kg/h"},
+    {"id": "line2-conveyor", "line": "line2", "type": "conveyor", "name": "Line 2 · Conveyor Belt 02", "ratedSpeed": "1.1 m/s"},
+    {"id": "line2-palletize", "line": "line2", "type": "palletize", "name": "Line 2 · Palletizing Robot 02", "ratedSpeed": "17 boxes/min"},
+    {"id": "line3-husker", "line": "line3", "type": "husker", "name": "Line 3 · Paddy Husker 03", "ratedSpeed": "458 kg/h"},
+    {"id": "line3-milling", "line": "line3", "type": "milling", "name": "Line 3 · Rice Milling Unit 03", "ratedSpeed": "812 kg/h"},
+    {"id": "line3-conveyor", "line": "line3", "type": "conveyor", "name": "Line 3 · Conveyor Belt 03", "ratedSpeed": "1.3 m/s"},
+    {"id": "line3-palletize", "line": "line3", "type": "palletize", "name": "Line 3 · Palletizing Robot 03", "ratedSpeed": "18 boxes/min"}
+  ]
+}
