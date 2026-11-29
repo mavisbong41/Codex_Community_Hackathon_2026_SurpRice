@@ -5,7 +5,7 @@ import GlassCard from '../components/ui/GlassCard';
 import { T } from '../styles/theme';
 import { completeMaintenance, fetchMaintenanceOverview, rescheduleMaintenance, scheduleMaintenance } from '../services/backendApi';
 import { formatRul, rulBasisLabel } from '../services/rulUnits';
-import { changePointText, degradationLevel, degradationText } from '../services/degradation';
+import { baselineText, changePointText, degradationLevel, degradationText } from '../services/degradation';
 import { actionsToCsv, countCritical, dateLabel, healthLabel, historyEventLabel, historyFor, plannedFor, scheduleMode, todayIso, visibleMachines } from '../services/maintenanceView';
 
 const Page = styled.div`display:flex;flex-direction:column;gap:16px;width:100%;`;
@@ -96,7 +96,7 @@ export default function Maintenance({ mId }) {
           <Sub>Remaining useful life: {formatRul(selected.prediction)} · {rulBasisLabel(selected.prediction?.rulBasis)}</Sub>
           <Sub>Health: {healthLabel(selected)}</Sub>
           <Sub>Sensor degradation: {degradationLevel(selected.prediction?.degradation)} · {degradationText(selected.prediction?.degradation)}</Sub>
-          <Sub>{changePointText(selected.prediction)}</Sub>
+          <Sub>{changePointText(selected.prediction)}. {baselineText(selected.prediction?.degradation)}</Sub>
           <Notice style={{ marginTop: 16 }}><strong>Prediction-based recommendation</strong><div>{selected.recommendation.summary}</div></Notice>
           <Heading style={{ marginTop: 16 }}>{{ reschedule: '📅 Reschedule maintenance', schedule: '✅ Confirm maintenance plan', review: '🔎 Manual review required' }[mode]}</Heading>
           {mode !== 'review' ? <>

@@ -15,7 +15,7 @@ import {
 } from "./InsightCard";
 import { fetchDashboard } from "../../services/backendApi";
 import { formatRul, formatRulMetric, isHourBasedRul, rulBasisLabel } from "../../services/rulUnits";
-import { changePointText, degradationLevel, degradationText, degradationTone } from "../../services/degradation";
+import { baselineText, changePointText, degradationLevel, degradationText, degradationTone } from "../../services/degradation";
 
 /* =========================
    Layout
@@ -996,6 +996,7 @@ export default function DashboardShell({ mId }) {
             <ModelSub>
               Sensor degradation: <AccentText $tone={degradationTone(predictive.degradation)}>{degradationLevel(predictive.degradation)}</AccentText>
               {' · '}{degradationText(predictive.degradation)}
+              {baselineText(predictive.degradation) && <> {baselineText(predictive.degradation)}</>}
             </ModelSub>
             <ModelPillRow>
               <ModelPill>{modelReadiness.model}</ModelPill>
