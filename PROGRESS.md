@@ -1,5 +1,23 @@
 # SurpRice improvement progress
 
+## Batch 5C — Real Equipment Data Integration (in progress)
+
+- Data acquired: XJTU-SY bearing datasets from the authors' MediaFire folder, listed on biaowang.tech and in the GitHub README.
+  - The Dropbox mirror returns "shared link disabled".
+  - 6 RAR5 volumes (4.44 GB) match MediaFire's published SHA-256 hashes.
+  - Extracted with libarchive. The six-volume stream failed when crossing from part 5 to part 6, so part 6 was extracted on its own.
+  - Result: all 9,216 recordings, 15 bearings, counts equal to Table 3 of Lei et al. 2019. Raw data lives in gitignored `backend/data/xjtu_sy/`.
+- Facts verified from the authors' dataset paper (Lei et al., J. Mech. Eng. 2019, DOI 10.3901/JME.2019.16.001):
+  - 25.6 kHz sampling, 32,768 samples (1.28 s) once per minute, PCB 352C33 accelerometers, values in g.
+  - A test stops when the maximum amplitude exceeds 10x the normal-operation maximum.
+  - Conditions: 2100 rpm / 12 kN, 2250 rpm / 11 kN, 2400 rpm / 10 kN.
+  - Terms: "publicly available … to validate prognostics algorithms", with citation requested. No redistribution licence is stated, so no raw data is committed.
+- Committed:
+  - `789b187`: bearing features, validation and training pipeline.
+  - `e60337e`: ingestion/replay API with Firestore persistence and operator-confirmed inspections.
+  - `c581fc0`: Real Bearing Data UI.
+- Next step if interrupted: run `py backend/bearing_train.py` (writes `backend/reports/xjtu_sy/` and `backend/models/xjtu_bearing_c1_v1.joblib`), then replay Bearing1_3 into the emulator with `backend/replay_bearing.py`, then verify the API and browser, then update the README.
+
 ## Batch 5B — Model Robustness, Validation Quality, and Machine Generalization (complete)
 
 ### 1. Feature and validation correction (`e1a084e`, `8a47dc9`)
