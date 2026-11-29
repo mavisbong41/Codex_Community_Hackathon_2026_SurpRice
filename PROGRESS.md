@@ -8,23 +8,26 @@
 - Limited saved feature means to the training partition.
 - Evaluated fixed GradientBoostingRegressor, Ridge, and median baselines on engine-disjoint FD001 partitions.
 - Saved the separate CMAPSS candidate model, machine-readable results, held-out predictions, and two plots.
+- Refreshed the synthetic dashboard model through an explicit dataset command; seeding now records its actual source and fails before writes if no dashboard model exists.
+- Updated root and backend READMEs with commands, measured results, units, provenance, and limitations.
 
 ## Remaining in Batch 1
 
-- Update the seeder and READMEs for the explicit dataset choice and correct units.
-- Run all relevant tests and commit each remaining logical improvement.
+- Commit the tested seeder, documentation, and refreshed synthetic demo model; verify the final Git status.
 
 ## Latest verified commit
 
-- `3373a90` (`fix(ml): split CMAPSS windows by engine and require explicit synthetic data`). Evaluation implementation is tested and awaiting commit.
+- `3373a90` (`fix(ml): split CMAPSS windows by engine and require explicit synthetic data`).
+- `641c89f` (`feat(ml): evaluate CMAPSS models on engine-disjoint partitions`). Seeder and docs are tested and awaiting commit.
 
 ## Tests
 
-- `.venv/Scripts/python.exe -m unittest discover -s backend/tests -v`: 6 passed on Python 3.13.
+- `.venv/Scripts/python.exe -m unittest discover -s backend/tests -v`: 7 passed on Python 3.13.
 - `backend/train_model.py --dataset cmapss`: 5,347 windows / 100 engines; 62 train, 16 validation, 22 test engines. GBR test MAE 22.7794 cycles, RMSE 30.7527 cycles, R² 0.6801.
+- `backend/train_model.py --dataset synthetic`: explicit demo run passed; the resulting metrics are synthetic-only (MAE 11.5 simulated hours, RMSE 15.9 simulated hours, R² 0.96).
 
 ## Blockers and next step
 
 - NASA's direct archive endpoint stalled. The FD001 training text was obtained from a public mirror and matched byte-for-byte with a second mirror (SHA-256 `963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8`). Raw data is ignored by Git.
 - The official FD001 test trajectories have not been evaluated. FD001 is simulated turbofan data, not rice-factory telemetry; its RUL unit is cycles. The separate CMAPSS artifact is not loaded by the dashboard.
-- Commit the evaluated pipeline, then update seeding and documentation.
+- Commit the tested final checkpoint, then verify a clean Git status. Do not start Batch 2.

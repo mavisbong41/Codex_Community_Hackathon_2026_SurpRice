@@ -16,7 +16,7 @@ The system can:
 - Visualize live factory health through dashboard cards, charts, alerts, and a 3D digital twin.
 - Schedule maintenance actions based on RUL and machine risk level.
 - Simulate live IoT telemetry streams for demo and testing.
-- Continue model training even without the NASA CMAPSS dataset by using a generated noisy SME rice-machinery degradation benchmark.
+- Evaluate NASA CMAPSS FD001 when its data is supplied; generate the synthetic SME demo model only on explicit request.
 
 ## Architecture Diagram
 
@@ -28,8 +28,8 @@ flowchart LR
     Trainer["Model Trainer<br/>backend/train_model.py"]
     Seed["Firestore Seeder<br/>backend/seed.py"]
     Stream["Sensor Stream Simulator<br/>backend/sensor_stream.py"]
-    Dataset["NASA CMAPSS FD001<br/>or Generated SME Benchmark"]
-    Model["Persisted RUL Model<br/>backend/models/rul_regressor.joblib"]
+    Dataset["Explicit dataset choice:<br/>NASA FD001 or synthetic demo"]
+    Model["Separate FD001 candidate<br/>and synthetic dashboard model"]
   end
 
   subgraph Frontend["User-Facing Frontend"]
@@ -168,11 +168,32 @@ $env:FIREBASE_PROJECT_ID="surprice-predictive-maintenance"
 ### Train and Seed Data
 
 ```powershell
-npm run model:train
+npm run model:train:synthetic
 npm run firebase:seed
 ```
 
-The trainer uses `backend/data/CMAPSSData.zip` when available. If the dataset is missing, it automatically falls back to a generated noisy SME rice-machinery benchmark so the pipeline remains runnable.
+The seed script uses the synthetic dashboard model at `backend/models/rul_regressor.joblib` and records its actual dataset name. The tracked model is for demonstration; its metrics are not evidence of performance on factory machines. Training synthetic data requires the explicit command above. No dataset is substituted when CMAPSS is missing.
+
+### Reproduce the FD001 evaluation
+
+Download [NASA's CMAPSSData.zip](https://data.nasa.gov/docs/legacy/CMAPSSData.zip) to `backend/data/CMAPSSData.zip`, or put the unmodified `train_FD001.txt` in `backend/data/train_FD001.txt`. Raw data is ignored by Git. The committed evaluation used a [public FD001 mirror](https://github.com/DemetraAS/C-MAPSS/blob/main/train_FD001.txt); its SHA-256 is `963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8`, independently matched against [a second mirror](https://github.com/SumantMalekar/CMAPSSData/blob/main/train_FD001.txt). NASA's direct download stalled in the evaluation environment, so the mirror was used and is identified in the report.
+
+```powershell
+npm run model:train
+py -m unittest discover -s backend/tests -v
+```
+
+`model:train` defaults to FD001 and fails clearly if the data is absent. It creates a separate `backend/models/cmapss_fd001_regressor.joblib`, [machine-readable metrics](backend/reports/FD001/evaluation.json), [held-out predictions](backend/reports/FD001/test_predictions.csv), and [evaluation plots](backend/reports/FD001/held_out_predictions.png). It does not replace the dashboard's synthetic model because FD001 RUL is in **cycles**, while the current dashboard expects **hours**.
+
+The 100 run-to-failure FD001 training engines yielded 5,347 overlapping 48-cycle windows (stride 3). A fixed-seed, engine-disjoint split assigned 62 engines / 3,353 windows to training, 16 / 801 to validation, and 22 / 1,193 to held-out testing. Feature extraction uses only each window's own observations; the Ridge scaler fits its training partition. All candidate specifications were fixed before test evaluation. GradientBoostingRegressor remains the candidate model; the test set was not used to select or tune it. The official FD001 *test* trajectories were not used in this internal engine-held-out evaluation.
+
+| Fixed model | Held-out MAE (cycles) | RMSE (cycles) | R² |
+| --- | ---: | ---: | ---: |
+| Median baseline | 45.16 | 54.71 | -0.013 |
+| Ridge baseline | 23.71 | 30.78 | 0.679 |
+| GradientBoostingRegressor | 22.78 | 30.75 | 0.680 |
+
+The [actual-versus-predicted plot](backend/reports/FD001/held_out_predictions.png) shows underprediction at high actual RUL. CMAPSS is simulated turbofan data, not rice-factory sensor data. Its anonymized channels are mapped to illustrative factory-style signals in this prototype, so these scores do not establish accuracy on SME machinery. The separately evaluated CMAPSS model is not served by the current dashboard API.
 
 ### Run the Backend
 
@@ -212,7 +233,8 @@ The stream writes new telemetry packets to Firestore and refreshes predictions.
 | --- | --- |
 | `npm run dev` | Starts the Vite frontend development server. |
 | `npm run backend` | Starts the FastAPI backend on `127.0.0.1:8000`. |
-| `npm run model:train` | Trains the RUL model and saves it to `backend/models`. |
+| `npm run model:train` | Evaluates FD001 and saves a separate cycle-based candidate and report; requires CMAPSS data. |
+| `npm run model:train:synthetic` | Explicitly trains the synthetic dashboard demo model and reports simulated-hour metrics. |
 | `npm run firebase:seed` | Seeds Firestore with machine, telemetry, prediction, and model data. |
 | `npm run sensor:stream` | Starts simulated live telemetry updates. |
 | `npm run build` | Builds the frontend for production. |
@@ -294,7 +316,7 @@ C:\SurpRice
 | Requirement | Implementation |
 | --- | --- |
 | Temporal feature engineering | `backend/app/ml.py` builds rolling, slope, variance, anomaly, and machine-type features. |
-| RUL regression modeling | `backend/train_model.py` trains a `GradientBoostingRegressor` and persists it with joblib. |
+| RUL regression modeling | `backend/train_model.py` evaluates fixed models with engine-disjoint partitions; FD001 metrics and limitations are reported above. |
 | Anomaly change-point detection | `detect_change_point` identifies degradation transitions from telemetry history. |
 | Noisy data handling | Missing fill, MAD clipping, rolling median smoothing, and noisy training windows are included. |
 | Interpretability | Prediction responses include top factors and human-readable risk reasons. |

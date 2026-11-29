@@ -19,6 +19,7 @@ serviceAccountKey.json
 backend/data/
 .venv/
 .mplcache/
+backend/reports/synthetic/
 
 # Editor directories and files
 .vscode/*

@@ -13,7 +13,6 @@ if str(ROOT) not in sys.path:
 from backend.app.firebase_db import reset_collection, reset_subcollection
 from backend.app.ml import load_artifact
 from backend.app.repository import compute_prediction, insert_model_run, insert_telemetry, upsert_machine
-from backend.train_model import DATASET_NAME, train
 
 random.seed(42)
 
@@ -73,7 +72,12 @@ def generate_row(machine_id: str, machine_type: str, minute: int, ts: datetime) 
 
 
 def main() -> None:
-    artifact = load_artifact() or train()
+    artifact = load_artifact()
+    if artifact is None:
+        raise RuntimeError(
+            "No dashboard model found. Run 'npm run model:train:synthetic' explicitly "
+            "before seeding the demo, or supply a compatible deployed model."
+        )
     metrics = artifact["metrics"]
     start = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(minutes=149)
     for machine_id, *_ in MACHINES:
@@ -114,7 +118,7 @@ def main() -> None:
         {
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "model_name": "GradientBoostingRegressor",
-            "dataset": DATASET_NAME,
+            "dataset": artifact["dataset"],
             "mae_hours": metrics["maeHours"],
             "rmse_hours": metrics["rmseHours"],
             "r2": metrics["r2"],

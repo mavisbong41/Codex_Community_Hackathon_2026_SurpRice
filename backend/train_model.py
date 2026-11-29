@@ -227,6 +227,12 @@ def train(dataset: str = "cmapss") -> dict:
             "The 100 FD001 training trajectories are split internally; the official FD001 test trajectories "
             "are not used. This model is saved separately and is not loaded by the current dashboard API."
         )
+    else:
+        report["limitation"] = (
+            "Each generated window is an independent simulated sample, not a real engine or factory asset. "
+            "The group counts in this report refer to those independent generated windows. "
+            "Its metrics are demo-only and do not establish real-world RUL accuracy."
+        )
     result = report["comparison"]["GradientBoostingRegressor"]["test"]
     metric_suffix = "Cycles" if dataset == "cmapss" else "Hours"
     metrics = {f"mae{metric_suffix}": result["mae"], f"rmse{metric_suffix}": result["rmse"], "r2": result["r2"]}

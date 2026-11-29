@@ -7,6 +7,7 @@
     "dev": "vite",
     "backend": "py -m uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8000",
     "model:train": "py backend/train_model.py",
+    "model:train:synthetic": "py backend/train_model.py --dataset synthetic",
     "firebase:seed": "py backend/seed.py",
     "db:seed": "py backend/seed.py",
     "sensor:stream": "py backend/sensor_stream.py --interval 5",
