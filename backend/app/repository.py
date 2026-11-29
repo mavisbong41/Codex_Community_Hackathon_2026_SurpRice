@@ -7,6 +7,7 @@ from typing import Any
 
 from google.cloud.firestore_v1 import Query
 from google.cloud.firestore_v1 import ArrayUnion
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from .firebase_db import db, doc_to_dict, docs_to_dicts
 from . import profiles
@@ -70,8 +71,8 @@ def get_telemetry_range(machine_id: str, start: str, end: str) -> list[dict]:
     snapshots = list(
         _machine_ref(machine_id)
         .collection("telemetry")
-        .where("ts", ">=", start)
-        .where("ts", "<=", end)
+        .where(filter=FieldFilter("ts", ">=", start))
+        .where(filter=FieldFilter("ts", "<=", end))
         .order_by("ts")
         .stream()
     )

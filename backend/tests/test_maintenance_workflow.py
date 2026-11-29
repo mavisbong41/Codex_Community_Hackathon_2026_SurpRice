@@ -65,7 +65,9 @@ class Collection:
         self._limit = count
         return self
 
-    def where(self, key, op, value):
+    def where(self, key=None, op=None, value=None, *, filter=None):
+        if filter is not None:
+            key, op, value = filter.field_path, filter.op_string, filter.value
         self.__dict__.setdefault("_filters", []).append((key, op, value))
         return self
 
