@@ -576,7 +576,7 @@ export default function WelcomePage({ user, onLogout }) {
     ['Firestore DB', 'Firebase stores machine, telemetry, prediction, maintenance and model run collections.'],
     ['Feature Layer', 'Missing fill, robust clipping, rolling median, slopes and variance features.'],
     ['RUL Inference', `${model.model} returns model-backed remaining useful life and confidence.`],
-    ['Operator Action', 'Dashboard explains top factors and creates maintenance schedules through API.'],
+    ['Operator Action', 'Dashboard explains top factors; the API schedules hour-based predictions only.'],
   ];
 
   const actions = [

@@ -14,7 +14,7 @@ import {
   PerformanceDistributionCard,
 } from "./InsightCard";
 import { fetchDashboard } from "../../services/backendApi";
-import { formatRul, formatRulMetric, rulBasisLabel } from "../../services/rulUnits";
+import { formatRul, formatRulMetric, isHourBasedRul, rulBasisLabel } from "../../services/rulUnits";
 
 /* =========================
    Layout
@@ -648,9 +648,12 @@ export default function DashboardShell({ mId }) {
   }, [mId]);
 
   const lineHealth = isLine ? getLineHealth(mId) : null;
+  const predictive = apiDashboard?.prediction;
   const originalData =
     apiDashboard?.asset || lineHealth;
-  const data = getMachineData ? getMachineData(mId, originalData) : originalData;
+  const data = isHourBasedRul(predictive) && getMachineData
+    ? getMachineData(mId, originalData)
+    : originalData;
 
   const minuteRows = useMemo(
     () => apiDashboard?.telemetry || [],
@@ -658,7 +661,7 @@ export default function DashboardShell({ mId }) {
   );
   const stats = useMemo(() => getMinuteStats(minuteRows), [minuteRows]);
 
-  const status = data.status;
+  const status = predictive && !isHourBasedRul(predictive) ? "unrated" : data?.status ?? "offline";
   const tone =
     status === "emergency"
       ? "danger"
@@ -669,7 +672,6 @@ export default function DashboardShell({ mId }) {
       : "success";
 
   const latest = minuteRows[minuteRows.length - 1] || {};
-  const predictive = apiDashboard?.prediction;
   const modelReadiness = apiDashboard?.modelReadiness;
 
   if (!apiDashboard || !data || !predictive || !modelReadiness) {

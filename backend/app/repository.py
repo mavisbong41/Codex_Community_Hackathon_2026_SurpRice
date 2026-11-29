@@ -251,7 +251,7 @@ def dashboard(asset_id: str) -> dict:
         telemetry_source = asset_id
     prediction = asset_prediction(asset_id)
     readiness = dict(MODEL_READINESS)
-    if prediction["rulUnit"] != readiness["rulUnit"]:
+    if prediction["rulUnit"] != readiness["rulUnit"] or prediction["rulBasis"] != readiness["rulBasis"]:
         readiness.update({"rulUnit": prediction["rulUnit"], "rulBasis": prediction["rulBasis"],
                           "validation": {"mae": None, "rmse": None, "r2": None, "unit": None}})
     return {

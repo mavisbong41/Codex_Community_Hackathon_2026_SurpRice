@@ -7,6 +7,10 @@ export function formatRul(prediction) {
   return 'Unit unavailable';
 }
 
+export function isHourBasedRul(prediction) {
+  return prediction?.rulUnit === 'hours' && Number.isFinite(prediction.rulValue);
+}
+
 export function formatRulMetric(value, unit) {
   if (value == null || !['hours', 'cycles'].includes(unit)) return '--';
   return `${value} ${unit === 'hours' ? 'h' : 'cycles'}`;

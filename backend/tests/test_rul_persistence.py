@@ -69,6 +69,16 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(dashboard["modelReadiness"]["rulUnit"], "cycles")
         self.assertIsNone(dashboard["modelReadiness"]["validation"]["mae"])
 
+    def test_dashboard_hides_metrics_for_legacy_prediction_basis(self):
+        legacy = prediction(80, "hours", "legacy_hours")
+        with patch.object(repository, "model_status"), \
+             patch.object(repository, "asset_prediction", return_value=legacy), \
+             patch.object(repository, "asset_health", return_value={}), \
+             patch.object(repository, "get_telemetry", return_value=[]), \
+             patch.dict(repository.MODEL_READINESS, {"rulUnit": "hours", "rulBasis": "synthetic_demo"}):
+            dashboard = repository.dashboard("engine")
+        self.assertIsNone(dashboard["modelReadiness"]["validation"]["mae"])
+
     def test_cycle_based_maintenance_is_rejected_before_firestore_write(self):
         with patch.object(repository, "get_machine", return_value={"name": "Engine"}), \
              patch.object(repository, "latest_prediction", return_value=prediction()), \
