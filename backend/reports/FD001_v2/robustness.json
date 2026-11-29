@@ -1,0 +1,181 @@
+{
+  "selectedConfig": {
+    "featureSet": "factory+raw",
+    "model": "GBR(depth=3,n=200)",
+    "cap": null,
+    "cvRmse": 25.75,
+    "cvRmseStd": 2.679,
+    "cvMae": 17.214
+  },
+  "seed": 23,
+  "evaluation": "Out-of-fold predictions on 80 selection engines, 5 seeded truncation points each; perturbations applied to raw sensors before features.",
+  "perturbations": {
+    "clean": {
+      "description": "No perturbation",
+      "points": 400,
+      "mae": 17.214,
+      "rmse": 25.8889,
+      "r2": 0.8049,
+      "nasaScore": 67486.5,
+      "rmseChangeVsClean": 0.0
+    },
+    "missing_10pct": {
+      "description": "10% of cycles lose all sensor values",
+      "points": 400,
+      "mae": 18.0955,
+      "rmse": 26.6681,
+      "r2": 0.793,
+      "nasaScore": 80993.4,
+      "rmseChangeVsClean": 0.779
+    },
+    "missing_30pct": {
+      "description": "30% of cycles lose all sensor values",
+      "points": 400,
+      "mae": 18.5351,
+      "rmse": 27.4823,
+      "r2": 0.7802,
+      "nasaScore": 84155.1,
+      "rmseChangeVsClean": 1.593
+    },
+    "noise_0.5sd": {
+      "description": "Gaussian noise, 0.5 x per-sensor training std",
+      "points": 400,
+      "mae": 21.7326,
+      "rmse": 32.4276,
+      "r2": 0.694,
+      "nasaScore": 872261.7,
+      "rmseChangeVsClean": 6.539
+    },
+    "noise_1sd": {
+      "description": "Gaussian noise, 1 x per-sensor training std",
+      "points": 400,
+      "mae": 28.4322,
+      "rmse": 38.5179,
+      "r2": 0.5682,
+      "nasaScore": 482881.5,
+      "rmseChangeVsClean": 12.629
+    },
+    "spikes_2pct": {
+      "description": "2% of cycles: one random sensor +/-6 std",
+      "points": 400,
+      "mae": 18.0205,
+      "rmse": 27.0852,
+      "r2": 0.7865,
+      "nasaScore": 67087.6,
+      "rmseChangeVsClean": 1.196
+    },
+    "spikes_10pct": {
+      "description": "10% of cycles: one random sensor +/-6 std",
+      "points": 400,
+      "mae": 18.8885,
+      "rmse": 28.0266,
+      "r2": 0.7714,
+      "nasaScore": 175032.9,
+      "rmseChangeVsClean": 2.138
+    },
+    "history_10": {
+      "description": "Only the last 10 cycles observed",
+      "points": 400,
+      "mae": 46.8706,
+      "rmse": 57.9543,
+      "r2": 0.0226,
+      "nasaScore": 88401278.3,
+      "rmseChangeVsClean": 32.065
+    },
+    "history_20": {
+      "description": "Only the last 20 cycles observed",
+      "points": 400,
+      "mae": 28.5772,
+      "rmse": 38.0974,
+      "r2": 0.5776,
+      "nasaScore": 1017748.6,
+      "rmseChangeVsClean": 12.209
+    },
+    "history_30": {
+      "description": "Only the last 30 cycles observed",
+      "points": 400,
+      "mae": 21.0083,
+      "rmse": 30.9454,
+      "r2": 0.7213,
+      "nasaScore": 292123.5,
+      "rmseChangeVsClean": 5.056
+    },
+    "offset_+1sd": {
+      "description": "Calibration offset +1 std on every sensor",
+      "points": 400,
+      "mae": 22.7607,
+      "rmse": 32.6533,
+      "r2": 0.6897,
+      "nasaScore": 417640.1,
+      "rmseChangeVsClean": 6.764
+    },
+    "drift_+2sd": {
+      "description": "Linear sensor drift reaching +2 std at the window end",
+      "points": 400,
+      "mae": 50.6412,
+      "rmse": 60.7843,
+      "r2": -0.0752,
+      "nasaScore": 38175800.4,
+      "rmseChangeVsClean": 34.895
+    }
+  },
+  "transfer": {
+    "FD001": {
+      "note": "EXPLORATORY: FD001 test labels were already observed in Batch 5A",
+      "engines": 100,
+      "testSha256": "3cda7109ce17bafb5443f2ac926cfcf88154b941b8c4cf95eb55d1ddd6f52851",
+      "trueRulRange": [
+        7,
+        145
+      ],
+      "mae": 18.4606,
+      "rmse": 26.8339,
+      "r2": 0.583,
+      "nasaScore": 29800.6,
+      "meanResidual": -11.2
+    },
+    "FD003": {
+      "note": "Untouched: same single operating condition, two fault modes (HPC + fan)",
+      "engines": 100,
+      "testSha256": "299babd63c8d987cef079c4a425429f33b3a34797d803bbe2ad48c29dbd0d790",
+      "trueRulRange": [
+        6,
+        145
+      ],
+      "mae": 56.9256,
+      "rmse": 80.6942,
+      "r2": -2.7999,
+      "nasaScore": 1162655923.8,
+      "meanResidual": -52.25
+    },
+    "FD002": {
+      "note": "Untouched: six operating conditions (sensor distribution shift), HPC fault",
+      "engines": 259,
+      "testSha256": "de7b5bf7e998a985c378488480528b7c02cff1406a46740def362dda8d9b4e02",
+      "trueRulRange": [
+        6,
+        194
+      ],
+      "mae": 104.3066,
+      "rmse": 120.2867,
+      "r2": -4.0028,
+      "nasaScore": 101700897401.1,
+      "meanResidual": -99.03
+    },
+    "FD004": {
+      "note": "Untouched: six operating conditions and two fault modes",
+      "engines": 248,
+      "testSha256": "1dc675fff0624bac10786927c6715b37d1297657137400d2b1a3138d777a3ba5",
+      "trueRulRange": [
+        6,
+        195
+      ],
+      "mae": 101.8799,
+      "rmse": 116.3252,
+      "r2": -3.5517,
+      "nasaScore": 57531723980.2,
+      "meanResidual": -96.85
+    }
+  },
+  "limitation": "CMAPSS is simulated turbofan data in cycles; robustness here says nothing about rice-machine hours."
+}

@@ -1,0 +1,455 @@
+{
+  "design": "- Features: the factory-mapped channel features used since Batch 1 WITHOUT ``machine_type_code`` (it was\n  ``engine_id % 4`` and has no physical meaning for turbofans). Optional extra set: per raw sensor, the\n  mean of the last 10 cycles and the least-squares slope over the window. Sensors that are constant in the\n  fitting data are dropped inside each fit. Missing values propagate as NaN and are median-imputed by a\n  fitted imputer, so corrupted inputs never silently become fixed constants.\n- Inference-like validation: each validation engine is truncated at TRUNCATIONS_PER_ENGINE random cycles\n  (uniform between MIN_HISTORY and its last cycle). The model sees only cycles up to the truncation point\n  (at most WINDOW of them) and is scored against the true remaining cycles, uncapped.\n- Partitions: OUTER_HOLDOUT_ENGINES training engines are set aside (seeded) before any selection and are\n  scored exactly once with the selected configuration. Selection uses GroupKFold over the other engines.\n- Selection criterion: lowest mean fold RMSE on truncated validation points. Official FD001 test labels\n  are never used here; the FD001 test was already observed in Batch 5A, so any later FD001 test score is\n  exploratory only. FD002-FD004 test sets are used only as transfer checks (different operating conditions\n  or fault modes), never for selection.",
+  "source": {
+    "file": "NASA_PCoE_6_Turbofan_Engine_Degradation_Simulation_Data_Set.zip!6. Turbofan Engine Degradation Simulation Data Set/CMAPSSData.zip!train_FD001.txt",
+    "sha256": "963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8"
+  },
+  "seed": 23,
+  "window": 48,
+  "minHistory": 30,
+  "truncationsPerEngine": 5,
+  "innerEngines": 80,
+  "holdoutEngines": [
+    4,
+    10,
+    18,
+    21,
+    25,
+    27,
+    30,
+    38,
+    43,
+    56,
+    68,
+    69,
+    72,
+    73,
+    78,
+    81,
+    83,
+    88,
+    90,
+    95
+  ],
+  "folds": 5,
+  "trainingWindowsInner": 4646,
+  "trainingWindowsAll": 5947,
+  "configurationsCompared": 48,
+  "selected": {
+    "featureSet": "factory+raw",
+    "model": "GBR(depth=3,n=200)",
+    "cap": null,
+    "cvRmse": 25.75,
+    "cvRmseStd": 2.679,
+    "cvMae": 17.214
+  },
+  "ranking": [
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=3,n=200)",
+      "cap": null,
+      "cvRmse": 25.75,
+      "cvRmseStd": 2.679,
+      "cvMae": 17.214
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=2,n=400)",
+      "cap": null,
+      "cvRmse": 26.624,
+      "cvRmseStd": 2.818,
+      "cvMae": 18.032
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 150,
+      "cvRmse": 28.889,
+      "cvRmseStd": 3.452,
+      "cvMae": 17.531
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 150,
+      "cvRmse": 29.004,
+      "cvRmseStd": 3.54,
+      "cvMae": 17.466
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 135,
+      "cvRmse": 30.941,
+      "cvRmseStd": 3.538,
+      "cvMae": 18.195
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 135,
+      "cvRmse": 31.124,
+      "cvRmseStd": 3.596,
+      "cvMae": 18.006
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=10)",
+      "cap": null,
+      "cvRmse": 32.107,
+      "cvRmseStd": 3.512,
+      "cvMae": 24.077
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=1)",
+      "cap": null,
+      "cvRmse": 32.181,
+      "cvRmseStd": 3.604,
+      "cvMae": 24.095
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=10)",
+      "cap": 150,
+      "cvRmse": 32.719,
+      "cvRmseStd": 3.695,
+      "cvMae": 22.814
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=1)",
+      "cap": 150,
+      "cvRmse": 32.732,
+      "cvRmseStd": 3.729,
+      "cvMae": 22.8
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 125,
+      "cvRmse": 32.904,
+      "cvRmseStd": 3.724,
+      "cvMae": 18.89
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 125,
+      "cvRmse": 33.047,
+      "cvRmseStd": 3.679,
+      "cvMae": 18.772
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=10)",
+      "cap": 135,
+      "cvRmse": 33.852,
+      "cvRmseStd": 3.806,
+      "cvMae": 22.773
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=1)",
+      "cap": 135,
+      "cvRmse": 33.858,
+      "cvRmseStd": 3.828,
+      "cvMae": 22.78
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=10)",
+      "cap": 125,
+      "cvRmse": 35.087,
+      "cvRmseStd": 3.867,
+      "cvMae": 23.038
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=1)",
+      "cap": 125,
+      "cvRmse": 35.093,
+      "cvRmseStd": 3.882,
+      "cvMae": 23.037
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=3,n=200)",
+      "cap": null,
+      "cvRmse": 35.176,
+      "cvRmseStd": 1.971,
+      "cvMae": 25.679
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 115,
+      "cvRmse": 35.308,
+      "cvRmseStd": 3.937,
+      "cvMae": 19.983
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 115,
+      "cvRmse": 35.523,
+      "cvRmseStd": 3.846,
+      "cvMae": 20.177
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=2,n=400)",
+      "cap": null,
+      "cvRmse": 35.542,
+      "cvRmseStd": 1.903,
+      "cvMae": 26.331
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=1)",
+      "cap": null,
+      "cvRmse": 35.971,
+      "cvRmseStd": 2.905,
+      "cvMae": 27.436
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=10)",
+      "cap": null,
+      "cvRmse": 36.013,
+      "cvRmseStd": 2.931,
+      "cvMae": 27.393
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=1)",
+      "cap": 150,
+      "cvRmse": 36.245,
+      "cvRmseStd": 3.577,
+      "cvMae": 26.595
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=10)",
+      "cap": 150,
+      "cvRmse": 36.332,
+      "cvRmseStd": 3.612,
+      "cvMae": 26.637
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 150,
+      "cvRmse": 36.629,
+      "cvRmseStd": 3.366,
+      "cvMae": 25.846
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 150,
+      "cvRmse": 36.812,
+      "cvRmseStd": 3.343,
+      "cvMae": 25.595
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=10)",
+      "cap": 115,
+      "cvRmse": 36.86,
+      "cvRmseStd": 3.895,
+      "cvMae": 23.671
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=1)",
+      "cap": 115,
+      "cvRmse": 36.866,
+      "cvRmseStd": 3.905,
+      "cvMae": 23.68
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=1)",
+      "cap": 135,
+      "cvRmse": 37.071,
+      "cvRmseStd": 3.82,
+      "cvMae": 26.79
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=10)",
+      "cap": 135,
+      "cvRmse": 37.169,
+      "cvRmseStd": 3.856,
+      "cvMae": 26.835
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 135,
+      "cvRmse": 37.562,
+      "cvRmseStd": 3.754,
+      "cvMae": 25.547
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 135,
+      "cvRmse": 37.877,
+      "cvRmseStd": 3.914,
+      "cvMae": 26.055
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=1)",
+      "cap": 125,
+      "cvRmse": 38.057,
+      "cvRmseStd": 3.98,
+      "cvMae": 27.136
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=10)",
+      "cap": 125,
+      "cvRmse": 38.162,
+      "cvRmseStd": 4.017,
+      "cvMae": 27.179
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 125,
+      "cvRmse": 38.793,
+      "cvRmseStd": 4.176,
+      "cvMae": 25.955
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 125,
+      "cvRmse": 38.931,
+      "cvRmseStd": 4.151,
+      "cvMae": 26.336
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=1)",
+      "cap": 115,
+      "cvRmse": 39.532,
+      "cvRmseStd": 4.111,
+      "cvMae": 27.73
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=10)",
+      "cap": 115,
+      "cvRmse": 39.642,
+      "cvRmseStd": 4.148,
+      "cvMae": 27.785
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 100,
+      "cvRmse": 40.357,
+      "cvRmseStd": 3.996,
+      "cvMae": 23.172
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 115,
+      "cvRmse": 40.488,
+      "cvRmseStd": 4.323,
+      "cvMae": 26.96
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 115,
+      "cvRmse": 40.525,
+      "cvRmseStd": 4.272,
+      "cvMae": 26.712
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 100,
+      "cvRmse": 40.55,
+      "cvRmseStd": 3.951,
+      "cvMae": 23.34
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=10)",
+      "cap": 100,
+      "cvRmse": 40.769,
+      "cvRmseStd": 3.855,
+      "cvMae": 25.626
+    },
+    {
+      "featureSet": "factory+raw",
+      "model": "Ridge(alpha=1)",
+      "cap": 100,
+      "cvRmse": 40.774,
+      "cvRmseStd": 3.858,
+      "cvMae": 25.628
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=1)",
+      "cap": 100,
+      "cvRmse": 42.919,
+      "cvRmseStd": 4.185,
+      "cvMae": 29.281
+    },
+    {
+      "featureSet": "factory",
+      "model": "Ridge(alpha=10)",
+      "cap": 100,
+      "cvRmse": 43.032,
+      "cvRmseStd": 4.22,
+      "cvMae": 29.347
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=2,n=400)",
+      "cap": 100,
+      "cvRmse": 44.088,
+      "cvRmseStd": 4.287,
+      "cvMae": 28.965
+    },
+    {
+      "featureSet": "factory",
+      "model": "GBR(depth=3,n=200)",
+      "cap": 100,
+      "cvRmse": 44.127,
+      "cvRmseStd": 4.264,
+      "cvMae": 28.768
+    }
+  ],
+  "untouchedHoldout": {
+    "points": 100,
+    "engines": 20,
+    "trueRulRange": [
+      0,
+      327
+    ],
+    "selected": {
+      "mae": 21.321,
+      "rmse": 32.7003,
+      "r2": 0.7798,
+      "nasaScore": 454943.0
+    },
+    "referenceFactoryGbrUncapped": {
+      "mae": 28.9027,
+      "rmse": 41.0753,
+      "r2": 0.6526,
+      "nasaScore": 55317038.9,
+      "note": "Not selected; shown for comparison with the Batch 1 style model."
+    }
+  },
+  "featureCorrection": "machine_type_code (engine_id % 4) removed from all CMAPSS v2 features.",
+  "runtimeSeconds": 620.6
+}
