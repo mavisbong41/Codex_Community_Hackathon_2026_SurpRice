@@ -34,7 +34,7 @@ py backend\sensor_stream.py --interval 5
 - Simulated live IoT: `sensor_stream.py` writes new packets into Firestore and refreshes predictions.
 - Temporal feature engineering: rolling temperature, vibration, load, energy, slope, variance and anomaly features.
 - RUL estimation: the synthetic dashboard model is persisted at `backend/models/rul_regressor.joblib`; the FD001 cycle-based candidate is saved separately at `backend/models/cmapss_fd001_regressor.joblib`.
-- Change-point detection: detects transition from healthy baseline to impaired state.
+- Change-point detection: `app/changepoint.py` (robust baseline, Hampel spike filter, clipped one-sided CUSUM on vibration and temperature) grades Healthy, Watch or Impaired and reports onset and detection time. Evaluate with `py backend/evaluate_changepoint.py`.
 - Noisy data handling: missing-window fill, rolling median smoothing, robust MAD clipping and noisy training windows.
 - Interpretability: feature-importance-based top factor impacts and human-readable reason.
 - Scalability: machine profiles and Firestore collections are modular.

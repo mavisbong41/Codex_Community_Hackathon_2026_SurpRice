@@ -1,5 +1,44 @@
 # SurpRice improvement progress
 
+## Batch 4 — Robust Degradation Change-point Detection (complete)
+
+- Inspected: the old `detect_change_point` returned the first single reading above a moving baseline (+0.9 mm/s or +8 °C), or any `anomaly` flag. One spike was enough for an alert. It missed step changes below the fixed jumps, and its baseline was the median of the first third of whatever window it received.
+- Completed (`83e95c9`): `backend/app/changepoint.py` (`robust_cusum_v1`).
+  - Fixed robust baseline from the first 30 valid readings, using median and 1.4826 × MAD with floors of 0.03 mm/s and 0.5 °C.
+  - Hampel spike filter, residuals clipped to ±3, and a one-sided CUSUM per signal for vibration and temperature (k = 1.25, h = 12).
+  - Missing or NaN readings add no evidence. Fewer than 40 valid readings, or more than half missing, gives `insufficient_data`.
+  - Grading: Healthy (no alarm), Watch (one signal alarmed), Impaired (both signals alarmed, or a recent shift of at least 6σ).
+  - `backend/evaluate_changepoint.py` simulates telemetry with known onsets and writes `backend/reports/changepoint/evaluation.json`.
+- Completed (`2db9348`): predictions run detection on up to 180 minutes of telemetry; RUL features keep the 90-minute window.
+  - Predictions carry a `degradation` object, stored on Firestore prediction documents, and `changePoint` is its onset.
+  - Batch 2 safeguards kept: for hour-based RUL, degradation can only make the state worse; cycle-based predictions stay `Uncalibrated`, with no health score and no scheduling (review only, with the degradation summary).
+  - Older prediction records decode with `degradation: null`, and mixed-unit aggregates carry none.
+  - Maintenance: an Impaired degradation raises a `planned` hour-based item to `dueSoon`.
+- Completed (`2730070`): the dashboard RUL card, the maintenance table and the machine detail view show the degradation level, summary, onset and detection time. Text is explicit for stable, insufficient-data and older records.
+- Validation, held-out seeds 1000–1199 (200 runs per scenario; thresholds chosen only on seeds 0–59):
+  - Normal operation: 0 false positives. Isolated spikes: 0 false positives (legacy: 200/200). Missing readings without degradation: 0 false positives.
+  - Gradual: 0 false positives and 0 false negatives; delay median 12 / p90 16 / max 20 min (legacy: 23 false negatives, 146 late over 30 min, median 45 min).
+  - Sudden: 0 false positives and 0 false negatives; delay 10 / 10 / 10 min (legacy: 200/200 missed).
+  - Gradual with 20% missing readings and a 10-minute gap: 0 false positives and 0 false negatives; delay 16 / 25 / 31 min; 1 late detection over 30 min (legacy: 22 false negatives, 156 late).
+  - Gradual with spikes: 0 false positives and 0 false negatives; delay 12 / 16 / 20 min (legacy: 175 false positives).
+  - Every degrading run ended Impaired; all 600 runs without degradation ended Healthy.
+  - Healthy → Watch → Impaired progression is checked by a unit test that re-evaluates growing prefixes of a degrading series.
+- Emulator check (firebase-tools 14.27.0, Firestore emulator 1.19.8, project `demo-surprice-batch4`, after `seed.main()`):
+  - Line 2 Conveyor: true onset 16:29, estimated 16:34, detected 16:42 (13 min after onset; slow ramp). Priority raised from planned to due soon.
+  - Line 3 Palletizer: true onset 16:07, estimated 16:07, detected 16:16. Priority critical.
+  - Stable machines: Healthy, with no change-point.
+  - The Batch 3 HTTP lifecycle script passed 14/14 on the Batch 4 backend. An older cycle record without degradation decoded as null and stayed review-only.
+  - Browser (guest) showed degradation on the dashboard and maintenance views.
+- Tests: `py -m unittest discover -s backend/tests`: 45 passed (27 before + 11 detector + 7 integration). `npm test`: 16 passed. `npm run lint` passed. `npm run build` passed with the existing large-chunk warning (about 1.94 MB JS).
+- Limitations:
+  - Validation uses simulated data from the demo generator family, not field telemetry; the thresholds are not calibrated on real machines.
+  - The baseline is relative to the start of the 180-minute window. A machine that was already degraded for the whole window looks stable. A persisted per-machine healthy baseline would fix this.
+  - Only upward vibration and temperature drift count as degradation; load, energy and speed are not used.
+  - Degradation is recomputed per prediction; there is no alert history or acknowledgement workflow.
+  - Live Firebase was not used.
+- Git note: commits from `83e95c9` onward carry no `Co-Authored-By` trailer, as requested. The earlier pushed Batch 3 commits (`0c7c73c`, `5d4cd1e`, `7293796`, `b92f245`) still have it; removing it would need a history rewrite and force-push, which has not been done.
+- Next step: stop here. Batch 5 has not been started and needs separate authorisation. Candidates: a persisted per-machine baseline with an alert/acknowledgement history, validation on recorded field telemetry, and using load or energy as supporting signals.
+
 ## Batch 3 — Prediction-Driven Maintenance Scheduling (complete)
 
 - Completed (backend, `3d54836`): `GET /api/maintenance/overview` combines each machine's latest persisted prediction, health assessment and unit-aware recommendation with all recorded `maintenance_actions`. `PATCH .../actions/{id}/reschedule` and `POST .../actions/{id}/complete` update planned actions; every schedule, reschedule and completion appends a timestamped `history` event in Firestore. Actions store the RUL value, unit and basis captured at scheduling time. Cycle-based RUL is rejected with 422 before any write; same-date reschedules, invalid dates and repeat completions are rejected.

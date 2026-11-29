@@ -116,6 +116,31 @@ The backend trains and serves a persisted RUL regression model. It uses temporal
 
 SurpRice identifies when a machine leaves its healthy baseline behavior. This helps operators understand not only that a machine is risky, but also when the degradation pattern started.
 
+The detector (`backend/app/changepoint.py`, method `robust_cusum_v1`) runs on up to 180 minutes of telemetry per prediction:
+
+1. A fixed baseline from the first 30 valid readings, using the median and 1.4826 × MAD, with floors of 0.03 mm/s and 0.5 °C so normal thermal cycling is not mistaken for drift.
+2. A Hampel filter that replaces isolated spikes with the trailing median.
+3. Standardised residuals clipped to ±3.
+4. A one-sided CUSUM per signal for vibration and temperature (k = 1.25, h = 12).
+
+Missing readings add no evidence. Fewer than 40 valid readings, or more than half missing, returns `insufficient_data`. An alarm on one signal is **Watch**; both signals alarmed, or a recent shift of at least 6 robust deviations, is **Impaired**. Anomaly flags and single spikes cannot trigger an alarm on their own.
+
+Predictions return a `degradation` object (`status`, `level`, `onset`, `detectedAt`, `summary`, per-signal shift) and use its onset as `changePoint`. For hour-based RUL, Watch or Impaired can only make the state worse. Impaired raises a `planned` maintenance item to `dueSoon`. Cycle-based predictions stay `Uncalibrated` and unscheduled; the degradation summary is shown for manual review.
+
+`py backend/evaluate_changepoint.py` evaluates the detector on simulated telemetry with injected onsets and writes [the held-out report](backend/reports/changepoint/evaluation.json). Thresholds were chosen on tuning seeds 0–59. Held-out seeds 1000–1199 (200 runs per scenario):
+
+| Scenario | False positives | False negatives | Median / p90 / max delay (min) | Legacy detector |
+|---|---|---|---|---|
+| Normal | 0 | – | – | 0 FP |
+| Gradual ramp | 0 | 0 | 12 / 16 / 20 | 23 FN, 146 late, median 45 |
+| Sudden step | 0 | 0 | 10 / 10 / 10 | 200 FN |
+| Isolated spikes | 0 | – | – | 200 FP |
+| Missing readings, no degradation | 0 | – | – | 0 FP |
+| Gradual + 20% missing + 10-min gap | 0 | 0 | 16 / 25 / 31 (1 run > 30 min) | 22 FN, 156 late |
+| Gradual + spikes | 0 | 0 | 12 / 16 / 20 | 175 FP |
+
+This is simulated data from the demo generator, not field telemetry. The thresholds have not been validated on real machines.
+
 ### AI Advisor and Simulators
 
 The frontend includes AI-oriented planning and advisory views for understanding predicted risk, comparing machine states, and exploring maintenance decisions.
@@ -331,7 +356,7 @@ C:\SurpRice
 | --- | --- |
 | Temporal feature engineering | `backend/app/ml.py` builds rolling, slope, variance, anomaly, and machine-type features. |
 | RUL regression modeling | `backend/train_model.py` evaluates fixed models with engine-disjoint partitions; FD001 metrics and limitations are reported above. |
-| Anomaly change-point detection | `detect_change_point` identifies degradation transitions from telemetry history. |
+| Anomaly change-point detection | `detect_degradation` (robust CUSUM) finds sustained vibration/temperature rises and ignores isolated spikes; see Change-Point Detection. |
 | Noisy data handling | Missing fill, MAD clipping, rolling median smoothing, and noisy training windows are included. |
 | Interpretability | Prediction responses include top factors and human-readable risk reasons. |
 | Dashboard visualization | `src/components/dashboard/DashboardShell.jsx` renders health, telemetry, RUL, and model details. |
