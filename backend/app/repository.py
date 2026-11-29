@@ -29,6 +29,16 @@ def _time_label(value: str | None) -> str:
     return value[11:16] if len(value) >= 16 else value[-5:]
 
 
+DEGRADATION_HISTORY_MINUTES = 180
+
+
+def _stored_degradation(degradation: dict | None) -> dict | None:
+    """Firestore copy of the detector result without per-run indices."""
+    if not degradation:
+        return None
+    return {key: value for key, value in degradation.items() if key not in ("onsetIndex", "alarmIndex")}
+
+
 def _prediction_payload(result: dict[str, Any]) -> dict[str, Any]:
     return {
         "rul_value": int(result["rulValue"]),
@@ -38,6 +48,7 @@ def _prediction_payload(result: dict[str, Any]) -> dict[str, Any]:
         "state": result["state"],
         "confidence": result["confidence"],
         "change_point": result["changePoint"],
+        "degradation": _stored_degradation(result.get("degradation")),
         "reason": result["reason"],
         "factors_json": result["factorsJson"],
         "model_version": result["modelVersion"],
@@ -95,8 +106,10 @@ def compute_prediction(machine_id: str) -> dict:
     machine = get_machine(machine_id)
     if not machine:
         raise KeyError(machine_id)
-    rows = get_telemetry(machine_id, 90)
-    result = predict(machine, rows)
+    # RUL features keep their 90-minute window; degradation detection gets a longer history so its
+    # baseline is less likely to already contain the change.
+    history = get_telemetry(machine_id, DEGRADATION_HISTORY_MINUTES)
+    result = predict(machine, history[-90:], history)
     ts = utc_now()
     status = _status_from_state(result["state"])
     _machine_ref(machine_id).collection("predictions").document(ts.replace(":", "-")).set(
@@ -139,6 +152,7 @@ def decode_prediction(data: dict) -> dict:
         "state": data["state"],
         "confidence": data["confidence"],
         "changePoint": data["change_point"],
+        "degradation": data.get("degradation"),
         "reason": data["reason"],
         "topFactors": json.loads(data["factors_json"]),
         "modelVersion": data["model_version"],
@@ -239,7 +253,7 @@ def _least_rul(predictions: list[dict]) -> dict:
         return {
             "rulValue": None, "rulUnit": "mixed", "rulBasis": "mixed",
             "healthScore": None, "state": "Mixed units", "confidence": None,
-            "changePoint": "None", "reason": "Cannot compare remaining cycles with remaining hours.",
+            "changePoint": "None", "degradation": None, "reason": "Cannot compare remaining cycles with remaining hours.",
             "topFactors": [], "modelVersion": "mixed", "source": "assets with mixed RUL units",
         }
     return min(predictions, key=lambda item: item["rulValue"])
@@ -280,18 +294,24 @@ def insert_model_run(payload: dict[str, Any]) -> None:
 
 def maintenance_recommendation(prediction: dict) -> dict:
     value, unit = prediction["rulValue"], prediction["rulUnit"]
+    degradation = prediction.get("degradation") or {}
+    level = degradation.get("level")
+    note = f" {degradation['summary']}" if degradation.get("detected") else ""
     if unit != "hours" or value is None:
         return {
-            "priority": "review", "canSchedule": False,
+            "priority": "review", "canSchedule": False, "degradationLevel": level,
             "summary": (
                 f"{value} remaining cycles. Review operating rate before choosing a date; "
                 "cycles cannot be converted to hours automatically."
                 if unit == "cycles" else "RUL units are mixed or unavailable; review each machine separately."
-            ),
+            ) + note,
         }
     priority = "critical" if value < 96 else "dueSoon" if value < 180 else "planned"
+    # A sustained sensor shift raises urgency even when the hour forecast still looks comfortable.
+    if level == "Impaired" and priority == "planned":
+        priority = "dueSoon"
     return {
-        "priority": priority, "canSchedule": True,
+        "priority": priority, "canSchedule": True, "degradationLevel": level,
         "summary": f"{value} estimated operating hours remain. {prediction['reason']}",
     }
 

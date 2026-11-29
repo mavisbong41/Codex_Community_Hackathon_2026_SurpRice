@@ -8,6 +8,8 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.changepoint import detect_degradation, worse_state
+
 BASE_DIR = Path(__file__).resolve().parents[1]
 MODEL_DIR = BASE_DIR / "models"
 MODEL_PATH = MODEL_DIR / "rul_regressor.joblib"
@@ -152,21 +154,6 @@ def feature_vector(features: dict) -> np.ndarray:
     return np.array([[float(features[name]) for name in FEATURE_NAMES]], dtype=float)
 
 
-def detect_change_point(rows: list[dict], features: dict) -> str:
-    if len(rows) < 10:
-        return "None"
-    baseline_vib = median(_fill_missing([row.get("vibration") for row in rows[: max(8, len(rows) // 3)]]))
-    baseline_temp = median(_fill_missing([row.get("temp") for row in rows[: max(8, len(rows) // 3)]]))
-    for row in rows:
-        vib_jump = _to_float(row.get("vibration")) > baseline_vib + 0.9
-        temp_jump = _to_float(row.get("temp")) > baseline_temp + 8.0
-        if vib_jump or temp_jump or int(row.get("anomaly") or 0):
-            return str(row.get("time") or row.get("ts", "Unknown"))[-5:]
-    if features["vibration_slope"] > 0.09 or features["temp_slope"] > 0.45:
-        return str(rows[-1].get("time") or rows[-1].get("ts", "Unknown"))[-5:]
-    return "None"
-
-
 def load_artifact() -> dict | None:
     if not MODEL_PATH.exists():
         return None
@@ -257,7 +244,8 @@ def _explain(artifact: dict | None, features: dict) -> list[dict]:
     return [{"label": name, "impact": round(min(100, impact))} for name, impact in ranked]
 
 
-def predict(machine: dict, rows: list[dict]) -> dict:
+def predict(machine: dict, rows: list[dict], history: list[dict] | None = None) -> dict:
+    """Predict RUL from ``rows``; assess degradation on ``history`` (a longer window) when given."""
     machine_type = machine.get("type", "conveyor")
     features = build_features(rows, machine_type)
     artifact = load_artifact()
@@ -273,7 +261,7 @@ def predict(machine: dict, rows: list[dict]) -> dict:
         rul_unit, rul_basis = "hours", "heuristic_demo"
 
     rul_value = max(0, round(raw_rul))
-    change_point = detect_change_point(rows, features)
+    degradation = detect_degradation(history if history is not None else rows)
 
     if rul_unit == "cycles":
         health = None
@@ -289,6 +277,9 @@ def predict(machine: dict, rows: list[dict]) -> dict:
             state = "Watch"
         else:
             state = "Healthy"
+        # Sustained sensor degradation can only make an hour-based state worse, never better.
+        if degradation["level"] in ("Watch", "Impaired"):
+            state = worse_state(state, degradation["level"])
         confidence = max(68, min(96, round(94 - features["recent_anomalies"] * 3 - abs(features["vibration_slope"]) * 12)))
 
     factors = _explain(artifact, features)
@@ -299,6 +290,8 @@ def predict(machine: dict, rows: list[dict]) -> dict:
     )
     if rul_unit == "cycles":
         reason += " No hours estimate or time-based maintenance priority is available."
+    if degradation["detected"]:
+        reason += f" {degradation['summary']}"
 
     return {
         "rulValue": rul_value,
@@ -307,7 +300,8 @@ def predict(machine: dict, rows: list[dict]) -> dict:
         "healthScore": health,
         "state": state,
         "confidence": confidence,
-        "changePoint": change_point,
+        "changePoint": degradation["onset"],
+        "degradation": degradation,
         "reason": reason,
         "topFactors": factors,
         "modelVersion": model_version,
