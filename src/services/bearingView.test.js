@@ -36,3 +36,17 @@ test('calibration and history helpers', () => {
   assert.deepEqual(historySeries([{ elapsedMinutes: 0, hRmsRatio: null, vRmsRatio: null },
     { elapsedMinutes: 10, hRmsRatio: 1.2, vRmsRatio: 0.9 }]), [{ minute: 10, horizontal: 1.2, vertical: 0.9 }]);
 });
+
+test('warning evidence labels never claim a validated limit', async () => {
+  const { heldOutText, thresholdLine, warningLabel, warningTone } = await import('./bearingView.js');
+  assert.equal(warningLabel({ status: 'warning' }), 'Provisional vibration warning');
+  assert.equal(warningTone({ status: 'warning' }), 'warning');
+  assert.equal(warningLabel({ status: 'insufficient_data' }), 'Insufficient data for a baseline');
+  assert.equal(warningLabel(undefined), 'Not assessed');
+  const text = heldOutText({ leaveOneBearingOut: { bearings: 15, missed: 1, premature: 3, medianLeadMinutes: 52, leadMinutesRange: [8, 175] } });
+  assert.match(text, /warned before failure on 14, missed 1, 3 first alerts/);
+  assert.match(text, /premature proxy/);
+  assert.equal(heldOutText(null), 'No held-out evaluation available.');
+  assert.equal(thresholdLine({ config: { kind: 'threshold', T: 4, m: 3 } }), 4);
+  assert.equal(thresholdLine({ config: { kind: 'cusum', k: 1, h: 10 } }), null);
+});

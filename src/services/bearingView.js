@@ -63,3 +63,32 @@ export function historySeries(history) {
     .filter(point => point.hRmsRatio != null && point.vRmsRatio != null)
     .map(point => ({ minute: point.elapsedMinutes, horizontal: point.hRmsRatio, vertical: point.vRmsRatio }));
 }
+
+export function warningLabel(evidence) {
+  return {
+    warning: 'Provisional vibration warning',
+    no_warning: 'No vibration warning',
+    insufficient_data: 'Insufficient data for a baseline',
+    detector_unavailable: 'Warning detector not installed',
+  }[evidence?.status] || 'Not assessed';
+}
+
+export function warningTone(evidence) {
+  if (evidence?.status === 'warning') return 'warning';
+  if (evidence?.status === 'no_warning') return 'ok';
+  return 'neutral';
+}
+
+export function heldOutText(evaluation) {
+  const lobo = evaluation?.leaveOneBearingOut;
+  if (!lobo) return 'No held-out evaluation available.';
+  const warned = lobo.bearings - lobo.missed;
+  return `Held-out on ${lobo.bearings} laboratory bearings (leave-one-bearing-out): warned before failure on ${warned}, `
+    + `missed ${lobo.missed}, ${lobo.premature} first alerts in the first half of life (premature proxy); `
+    + `median lead ${lobo.medianLeadMinutes} test-minutes (range ${lobo.leadMinutesRange?.join('–')}).`;
+}
+
+export function thresholdLine(evidence) {
+  const config = evidence?.config;
+  return config && (config.kind === 'threshold' || config.kind === 'rolling') ? config.T : null;
+}

@@ -67,6 +67,7 @@ def degradation_evidence(records: list[dict], detector: dict | None = None) -> d
     state = bearing_warning.evaluate_state(records, detector["config"])
     evidence = {
         "status": state["status"], "rule": detector["rule"], "detectorVersion": detector["version"],
+        "config": detector["config"],
         "provisional": True, "validatedOperatingLimit": False,
         "heldOutEvaluation": detector.get("heldOutEvaluation"), "selectedOn": detector.get("selectedOn"),
     }

@@ -4,7 +4,7 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContai
 import GlassCard from '../components/ui/GlassCard';
 import { T } from '../styles/theme';
 import { completeMaintenance, fetchBearingAsset, fetchBearingAssets, rescheduleMaintenance, scheduleBearingInspection } from '../services/backendApi';
-import { bearingRulText, calibrationText, historySeries, isLive, sensorRows, sourceLabel, statusLabel } from '../services/bearingView';
+import { bearingRulText, calibrationText, heldOutText, historySeries, isLive, sensorRows, sourceLabel, statusLabel, thresholdLine, warningLabel, warningTone } from '../services/bearingView';
 import { dateLabel, historyEventLabel, todayIso } from '../services/maintenanceView';
 
 const Page = styled.div`display:flex;flex-direction:column;gap:16px;width:100%;`;
@@ -21,6 +21,7 @@ const Input = styled.input`border:1px solid ${T.border};border-radius:8px;paddin
 const Select = styled.select`border:1px solid ${T.border};border-radius:8px;padding:8px;font:inherit;`;
 const Notice = styled(Card)`color:${T.sub};font-size:.8rem;`;
 const priorityColor = { critical: T.danger, dueSoon: T.warning, planned: T.success, review: T.sub };
+const toneColor = { warning: T.warning, ok: T.success, neutral: T.sub };
 
 export default function BearingMonitor() {
   const [assets, setAssets] = useState(null);
@@ -79,6 +80,8 @@ export default function BearingMonitor() {
   const recommendation = asset.recommendation || {};
   const planned = (asset.actions || []).find(action => action.status === 'planned');
   const series = historySeries(asset.history);
+  const evidence = asset.degradationEvidence || {};
+  const threshold = thresholdLine(evidence);
 
   return <Page>
     {error && <Notice role="alert">{error}</Notice>}
@@ -93,18 +96,22 @@ export default function BearingMonitor() {
     </Banner>
     <Grid>
       <Card>
-        <Label>Remaining accelerated-test life</Label>
-        <Value $color={priorityColor[recommendation.priority]}>{bearingRulText(prediction)}</Value>
-        <Sub>{statusLabel(prediction.status)} · {asset.records} recordings ingested (1 per minute){prediction.elapsedMinutes != null ? ` · ${prediction.elapsedMinutes} test-minutes elapsed` : ''}</Sub>
-        <Sub>{prediction.summary}</Sub>
-        {prediction.healthIndicator != null && <Sub>Vibration RMS {prediction.healthIndicator}× this bearing&apos;s own baseline (first 10 recordings).</Sub>}
+        <Label>Vibration evidence (measured)</Label>
+        <Value $color={toneColor[warningTone(evidence)]}>{warningLabel(evidence)}</Value>
+        {evidence.baseline && <>
+          <Sub>Healthy baseline (recordings {evidence.baseline.fromRecordings.join('–')}): RMS {evidence.baseline.hRmsG.toFixed(3)} g horizontal, {evidence.baseline.vRmsG.toFixed(3)} g vertical.</Sub>
+          <Sub>Latest recording {evidence.current.sequence}: RMS {evidence.current.hRmsG.toFixed(3)} g horizontal, {evidence.current.vRmsG.toFixed(3)} g vertical · HI {evidence.currentHi}× · trend {evidence.trendLogHiPerRecording >= 0 ? '+' : ''}{evidence.trendLogHiPerRecording} log-HI per recording (last 30).</Sub>
+          {evidence.firstAlarmMinute != null && <Sub>Warning since test-minute {evidence.firstAlarmMinute}; condition held in {Math.round((evidence.persistence || 0) * 100)}% of recordings since.</Sub>}
+        </>}
+        <Sub>Rule: {evidence.rule || '—'} · provisional, not a validated operating limit.</Sub>
+        <Sub>{heldOutText(evidence.heldOutEvaluation)}</Sub>
       </Card>
       <Card>
-        <Label>Model and unit</Label>
-        <Value style={{ fontSize: '1rem' }}>{asset.model?.version || 'No model installed'}</Value>
-        <Sub>Unit: accelerated-test minutes ({asset.model?.rulUnit}). Never converted to factory hours.</Sub>
-        <Sub>Selected: {asset.model?.selected || '—'} · trained on {(asset.model?.trainingBearings || []).join(', ') || '—'}</Sub>
-        <Sub>{asset.model?.supportsCondition ? 'Supports this operating condition.' : 'Does not support this operating condition.'}</Sub>
+        <Label>Statistical lifetime baseline (not a vibration prediction)</Label>
+        <Value style={{ fontSize: '1.1rem' }} $color={T.sub}>{bearingRulText(prediction)}</Value>
+        <Sub>{statusLabel(prediction.status)} · {asset.records} recordings ingested (1 per minute){prediction.elapsedMinutes != null ? ` · ${prediction.elapsedMinutes} test-minutes elapsed` : ''}</Sub>
+        <Sub>{prediction.summary}</Sub>
+        <Sub>Model {asset.model?.version || '—'} ({asset.model?.selected || '—'}), trained on {(asset.model?.trainingBearings || []).join(', ') || '—'}. Unit: accelerated-test minutes; never converted to factory hours.</Sub>
       </Card>
       <Card>
         <Label>Operating condition and calibration</Label>
@@ -115,7 +122,7 @@ export default function BearingMonitor() {
     </Grid>
     <Two>
       <Card>
-        <Label>Vibration RMS relative to own baseline (measured)</Label>
+        <Label>Health indicator: RMS relative to own baseline (measured)</Label>
         {series.length ? <div style={{ width: '100%', height: 240 }}>
           <ResponsiveContainer>
             <LineChart data={series} margin={{ top: 8, right: 12, bottom: 8, left: 0 }}>
@@ -124,8 +131,8 @@ export default function BearingMonitor() {
               <YAxis tick={{ fontSize: 10 }} />
               <Tooltip />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <ReferenceLine y={2} stroke={T.warning} strokeDasharray="4 4" />
-              <ReferenceLine y={4} stroke={T.danger} strokeDasharray="4 4" />
+              {threshold != null && <ReferenceLine y={threshold} stroke={T.warning} strokeDasharray="4 4" label={{ value: `provisional warning threshold ${threshold}×`, fontSize: 9, position: 'insideTopLeft' }} />}
+              {evidence.firstAlarmMinute != null && <ReferenceLine x={evidence.firstAlarmMinute} stroke={T.danger} strokeDasharray="2 2" label={{ value: 'warning', fontSize: 9, position: 'top' }} />}
               <Line type="monotone" dataKey="horizontal" stroke="#1748c8" dot={false} isAnimationActive={false} />
               <Line type="monotone" dataKey="vertical" stroke="#059669" dot={false} isAnimationActive={false} />
             </LineChart>
@@ -141,12 +148,11 @@ export default function BearingMonitor() {
     </Two>
     <Two>
       <Card>
-        <Label>Maintenance recommendation (provisional rules)</Label>
+        <Label>Inspection recommendation (from vibration evidence)</Label>
         <Value style={{ fontSize: '1rem' }} $color={priorityColor[recommendation.priority]}>{recommendation.priority || 'review'}</Value>
         <Sub>{recommendation.summary}</Sub>
-        {recommendation.rule && <Sub>Rule: {recommendation.rule}</Sub>}
         {recommendation.canSchedule && !planned && <div style={{ marginTop: 12 }}>
-          <Sub>Choose an inspection date. It is recorded as your decision, not as a date derived from the RUL estimate.</Sub>
+          <Sub>{recommendation.inspectionRecommended ? 'Record the recommended inspection.' : 'Record a manual inspection (no active warning).'} Choose the date yourself; it is never derived from the lifetime baseline.</Sub>
           <Input type="date" aria-label="Inspection date" min={todayIso()} value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
           <label style={{ display: 'block', fontSize: '.72rem', margin: '8px 0' }}>
             <input type="checkbox" checked={form.confirmed} onChange={e => setForm({ ...form, confirmed: e.target.checked })} />{' '}
@@ -168,7 +174,8 @@ export default function BearingMonitor() {
         <Label>Inspection history</Label>
         {(asset.actions || []).length === 0 ? <Sub>No inspections recorded for this bearing.</Sub> : asset.actions.map(action => <div key={action.id} style={{ borderBottom: `1px solid ${T.border}`, padding: '10px 0', fontSize: '.74rem' }}>
           <strong>{action.action}</strong> · {action.status}
-          <Sub>{dateLabel(action.scheduledFor)} · estimate at scheduling: {action.rulValue} test-minutes</Sub>
+          <Sub>{dateLabel(action.scheduledFor)} (operator-chosen) · trigger: {action.trigger === 'vibration_warning' ? 'provisional vibration warning' : 'manual'}
+            {action.evidenceAtScheduling?.currentHi != null ? ` · HI ${action.evidenceAtScheduling.currentHi}× at scheduling` : ''}</Sub>
           {(action.history || []).map((event, index) => <Sub key={`${action.id}-${index}`}>{historyEventLabel(event)}</Sub>)}
         </div>)}
       </Card>
