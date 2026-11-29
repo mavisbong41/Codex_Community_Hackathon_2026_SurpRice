@@ -216,7 +216,7 @@ py -m unittest discover -s backend/tests -v
 
 `model:train` defaults to FD001 and fails clearly if the data is absent. It creates a separate `backend/models/cmapss_fd001_regressor.joblib`, [machine-readable metrics](backend/reports/FD001/evaluation.json), [held-out predictions](backend/reports/FD001/test_predictions.csv), and [evaluation plots](backend/reports/FD001/held_out_predictions.png). It does not replace the dashboard's synthetic demo model because FD001 RUL is in **cycles**; the SME demo model predicts **simulated hours**. Both artifacts declare `targetUnit`.
 
-The 100 run-to-failure FD001 training engines yielded 5,347 overlapping 48-cycle windows (stride 3). A fixed-seed, engine-disjoint split assigned 62 engines / 3,353 windows to training, 16 / 801 to validation, and 22 / 1,193 to held-out testing. Feature extraction uses only each window's own observations; the Ridge scaler fits its training partition. All candidate specifications were fixed before test evaluation. GradientBoostingRegressor remains the candidate model; the test set was not used to select or tune it. The official FD001 *test* trajectories were not used in this internal engine-held-out evaluation.
+The 100 run-to-failure FD001 training engines yielded 5,347 overlapping 48-cycle windows (stride 3). A fixed-seed, engine-disjoint split assigned 62 engines / 3,353 windows to training, 16 / 801 to validation, and 22 / 1,193 to held-out testing. Feature extraction uses only each window's own observations; the Ridge scaler fits its training partition. All candidate specifications were fixed before test evaluation. GradientBoostingRegressor remains the candidate model; the test set was not used to select or tune it. The official FD001 *test* trajectories were not used in this internal engine-held-out evaluation; they are evaluated separately below.
 
 | Fixed model | Held-out MAE (cycles) | RMSE (cycles) | R² |
 | --- | ---: | ---: | ---: |
@@ -225,6 +225,35 @@ The 100 run-to-failure FD001 training engines yielded 5,347 overlapping 48-cycle
 | GradientBoostingRegressor | 22.78 | 30.75 | 0.680 |
 
 The [actual-versus-predicted plot](backend/reports/FD001/held_out_predictions.png) shows underprediction at high actual RUL. CMAPSS is simulated turbofan data, not rice-factory sensor data. Its anonymized channels are mapped to illustrative factory-style signals in this prototype, so these scores do not establish accuracy on SME machinery. The separately evaluated CMAPSS model is not served by the current dashboard API.
+
+### Official FD001 test-set benchmark
+
+`py backend/benchmark_fd001.py` scores the fixed models on NASA's official FD001 test set: 100 truncated engine trajectories, scored against `RUL_FD001.txt`.
+
+- **Source:** the archive from the [NASA Prognostics Center of Excellence data repository](https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/) ([download](https://phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip), outer SHA-256 `c9c5dec1…ad3b2`). Place it, or the extracted files, in `backend/data/cmapss_official/`; raw data is ignored by Git. Its `train_FD001.txt` has the same SHA-256 as the Batch 1 training copy.
+- **Protocol:** one prediction per test engine, made from its last 48 observed cycles. Five engines with 31–47 cycles use all their cycles and are also reported separately.
+- **No test labels in fitting:** models, Ridge scaling and the RUL target cap are fitted or selected on the 100 training engines only. Test labels are read once, after fitting.
+- **Metrics** use the uncapped official labels (true RUL 7–145 cycles).
+
+Full report: [evaluation.json](backend/reports/FD001_official/evaluation.json), with [per-engine predictions](backend/reports/FD001_official/official_test_predictions.csv), [plots](backend/reports/FD001_official/official_test_predictions.png) and [validation bias by RUL](backend/reports/FD001_official/validation_bias_by_rul.png).
+
+| Model (training engines only) | MAE | RMSE | R² | PHM08 score |
+| --- | ---: | ---: | ---: | ---: |
+| Saved Batch 1 GBR artifact (78 engines) | 21.47 | 28.51 | 0.529 | 11,741 |
+| Ridge, same 78 engines | 22.41 | 27.78 | 0.553 | 4,253 |
+| GBR, all 100 training engines | 20.84 | 28.07 | 0.544 | 19,496 |
+| Ridge, all 100 training engines | 21.71 | 27.00 | 0.578 | 3,601 |
+| Median baseline (78 engines) | 36.32 | 41.70 | -0.007 | 16,273 |
+| *GBR, cap 125 (sensitivity only)* | *17.32* | *22.45* | *0.708* | *1,244* |
+| *Ridge, cap 125 (sensitivity only)* | *19.24* | *23.81* | *0.672* | *1,420* |
+
+**GBR vs Ridge:** a paired bootstrap over test engines (5,000 resamples) gives a 95% CI for GBR − Ridge of [−3.43, 1.49] cycles for MAE and [−2.07, 3.43] for RMSE. The two models are not distinguishable on this test set. GBR's much worse PHM08 score comes from a few large over-predictions; that score penalises late predictions most.
+
+**High-RUL underestimation:** on validation engines, above 150 true cycles every feature has |Spearman| ≤ 0.14 with RUL. Early-life windows look healthy whatever the remaining life, so GBR predicts about 135 cycles on average there. Predictions are compressed: underestimated at high RUL and overestimated between 25 and 100 cycles. The official test set shows the same pattern: GBR's mean residual is −14 to −23 cycles below 75 true cycles and +21 cycles at 125–150.
+
+A capped RUL target is the usual remedy. The pre-declared criterion (validation RMSE against uncapped labels) did not select any cap, because validation windows include RUL up to about 300 cycles that a cap cannot reach. The cap-125 rows were registered before the test labels were read and are reported only as a sensitivity check. Their better test scores are **not** used to change the model, since that would be selecting on the test set.
+
+These are benchmark results on simulated turbofan data, in cycles. They do not establish accuracy on rice-mill machinery and cannot be compared with the hour-based synthetic dashboard model.
 
 ### Run the Backend
 

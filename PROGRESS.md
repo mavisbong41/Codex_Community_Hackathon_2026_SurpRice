@@ -1,5 +1,38 @@
 # SurpRice improvement progress
 
+## Batch 5A — Independent RUL Benchmark Validation (complete)
+
+- Data: NASA PCoE "Turbofan Engine Degradation Simulation Data Set" archive from `phm-datasets.s3.amazonaws.com`, the download linked from NASA's PCoE repository page. data.nasa.gov was unreachable.
+  - Outer zip SHA-256 `c9c5dec12a945a82e8bb4446589d7fb3cc057b5e5d81fa1a12e25ee9912ad3b2`; both outer and inner zip pass CRC checks.
+  - `test_FD001.txt` SHA-256 `3cda7109ce17bafb5443f2ac926cfcf88154b941b8c4cf95eb55d1ddd6f52851` (100 engines, 13,096 rows, 31–303 observed cycles).
+  - `RUL_FD001.txt` SHA-256 `a19c8ec94931949d0485bdc35118206e9c81c4547b422efb9cf86f4ceddbceca` (100 labels, 7–145 cycles).
+  - The official `train_FD001.txt` matches the Batch 1 mirror copy (SHA-256 `963b5e22…`), so the Batch 1 training data is confirmed authentic.
+  - Raw data stays in gitignored `backend/data/cmapss_official/`.
+- Completed (`e7ae8f1`): `backend/benchmark_fd001.py`. CMAPSS parsing, window features and candidate estimators were factored into shared helpers; the Batch 1 training dataset is byte-identical afterwards (same SHA-256 over features, labels and engine IDs).
+  - Protocol: one prediction per test engine from its last 48 cycles; engines with fewer cycles are flagged.
+  - Models and caps are selected only on the training engines; test labels are read once, after fitting. A unit test checks that fitting runs before test loading.
+- Investigation, training and validation data only (`a67472b`): high-RUL underestimation is a healthy-plateau effect. Above 150 true cycles every feature has |Spearman| ≤ 0.14 with RUL, and GBR predicts about 135 cycles on average.
+  - The pre-declared criterion (validation RMSE against uncapped labels) selected no cap for GBR or Ridge.
+  - A cap-125 sensitivity variant was registered before any test label was read.
+- Fixes: `a67472b` referenced an undefined constant. `9ac7aa3` defined it but was committed with one failing test, because my command chain did not check the test exit code. `a486ba9` fixed that test. Commits are now gated on the real test exit code.
+- Results (`73eadcd`, `backend/reports/FD001_official/`), all on 100 official test engines, in cycles:
+  - Saved Batch 1 GBR artifact (78 engines; matches its refit exactly): MAE 21.47, RMSE 28.51, R² 0.529, PHM08 score 11,741.
+  - Ridge, same 78 engines: MAE 22.41, RMSE 27.78, R² 0.553, score 4,253.
+  - Trained on all 100 engines: GBR MAE 20.84 / RMSE 28.07 / R² 0.544; Ridge 21.71 / 27.00 / 0.578.
+  - Median baseline: MAE 36.32, RMSE 41.70, R² −0.007.
+  - Paired bootstrap, GBR − Ridge: MAE 95% CI [−3.43, 1.49], RMSE [−2.07, 3.43]. Not distinguishable.
+  - The test bias pattern matches validation: GBR mean residual −14 to −23 cycles below 75 true cycles, +21 at 125–150.
+  - Five engines shorter than the 48-cycle window: GBR (all engines) MAE 9.39 on those, 21.44 on the other 95.
+  - Sensitivity only, not adopted: cap 125 gives GBR MAE 17.32 / RMSE 22.45 / R² 0.708, Ridge 19.24 / 23.81 / 0.672.
+- Model changes: none. Validation did not justify a cap, so neither the saved CMAPSS artifact nor the Batch 1 pipeline was changed. The dashboard still serves the hour-based synthetic model; the CMAPSS model stays cycle-based and separate.
+- Tests: `py -m unittest discover -s backend/tests`: 56 passed (45 before + 11 benchmark tests). Frontend unchanged since Batch 4 (`npm test` 16 passing).
+- Limitations:
+  - CMAPSS is simulated turbofan data mapped to four illustrative factory-style channels; the results say nothing about rice-mill accuracy.
+  - `machine_type_code` is derived from `engine_id % 4`, which is meaningless for turbofans. It weakly correlates with RUL above 150 cycles (|ρ| 0.13) and should be removed from the CMAPSS feature set.
+  - Validation windows cover RUL up to about 300 cycles, while test truncation points do not. A validation protocol that truncates validation engines the way the test set is truncated would be a better selection criterion, but it now has to be designed without reference to these test results.
+  - Only FD001 was evaluated (single operating condition, single fault mode).
+- Next step: stop here. Batch 5B is not started. Candidates: protocol-matched validation using truncated validation engines, removing `machine_type_code` from CMAPSS features, using more of the 21 sensors, then re-selecting a cap on validation only and re-running this benchmark once.
+
 ## Batch 4 — Robust Degradation Change-point Detection (complete)
 
 - Inspected: the old `detect_change_point` returned the first single reading above a moving baseline (+0.9 mm/s or +8 °C), or any `anomaly` flag. One spike was enough for an alert. It missed step changes below the fixed jumps, and its baseline was the median of the first third of whatever window it received.

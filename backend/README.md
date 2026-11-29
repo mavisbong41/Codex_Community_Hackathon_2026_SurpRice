@@ -43,7 +43,7 @@ py backend\sensor_stream.py --interval 5
 
 Place NASA `CMAPSSData.zip` or unmodified `train_FD001.txt` under `backend/data/`, then run `py backend/train_model.py --dataset cmapss`. The committed [FD001 report](reports/FD001/evaluation.json) gives exact engine IDs, window counts, source hash, fixed model comparisons, and split method. Its plots are in `reports/FD001/`. Tests: `py -m unittest discover -s backend/tests -v`.
 
-The FD001 internal held-out test has 22 engines / 1,193 windows. GradientBoostingRegressor: MAE 22.78 cycles, RMSE 30.75 cycles, R² 0.680. The median and Ridge baselines are reported alongside it. This is an evaluation on simulated turbofan trajectories; it does not validate hour-based predictions for rice machinery. The official FD001 test trajectories are not included in this internal split.
+The FD001 internal held-out test has 22 engines / 1,193 windows. GradientBoostingRegressor: MAE 22.78 cycles, RMSE 30.75 cycles, R² 0.680. The median and Ridge baselines are reported alongside it. This is an evaluation on simulated turbofan trajectories; it does not validate hour-based predictions for rice machinery. The official FD001 test trajectories are not included in this internal split. `py backend/benchmark_fd001.py` evaluates them separately (official NASA PCoE archive in `backend/data/cmapss_official/`). The saved GBR artifact scores MAE 21.47, RMSE 28.51 and R² 0.529 on the 100 official test engines. Ridge on the same partition is statistically indistinguishable (paired bootstrap). Details are in [reports/FD001_official](reports/FD001_official/evaluation.json) and the root README.
 
 ## RUL unit contract
 
