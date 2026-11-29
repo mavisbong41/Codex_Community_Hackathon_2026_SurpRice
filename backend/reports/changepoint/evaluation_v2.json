@@ -1,0 +1,603 @@
+{
+  "method": "robust_cusum_v2",
+  "config": {
+    "baseline_size": 30,
+    "min_monitor_size": 10,
+    "max_missing_ratio": 0.5,
+    "hampel_window": 7,
+    "spike_z": 4.0,
+    "z_clip": 3.0,
+    "k": 1.25,
+    "h": 12.0,
+    "impaired_z": 6.0,
+    "recent_window": 10,
+    "baseline_trend_z": 4.0
+  },
+  "split": "heldout",
+  "seeds": [
+    2000,
+    2199
+  ],
+  "windowMinutes": 150,
+  "referenceMinutes": 60,
+  "lateThresholdMinutes": 30,
+  "data": "Simulated minute telemetry from backend/seed.py profiles with injected onsets; not field data.",
+  "results": {
+    "window/core": {
+      "normal": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Unverified": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "spikes": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Unverified": 199,
+          "Watch": 1
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "gradual": {
+        "runs": 200,
+        "detected": 199,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 12,
+          "p90": 17,
+          "max": 20
+        }
+      },
+      "sudden": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 10.0,
+          "p90": 10,
+          "max": 10
+        }
+      },
+      "missing_gradual": {
+        "runs": 200,
+        "detected": 199,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "late": 7,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 16,
+          "p90": 27,
+          "max": 32
+        }
+      },
+      "pre_degraded_ramp": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 200,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 42.0,
+          "p90": 46,
+          "max": 51
+        }
+      },
+      "pre_degraded_step": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 200,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Unverified": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "operating_change": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Unverified": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    },
+    "window/extended": {
+      "normal": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Unverified": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "spikes": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Unverified": 199,
+          "Watch": 1
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "gradual": {
+        "runs": 200,
+        "detected": 199,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 12,
+          "p90": 17,
+          "max": 20
+        }
+      },
+      "sudden": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 164,
+          "Watch": 36
+        },
+        "delayMinutes": {
+          "median": 8.0,
+          "p90": 10,
+          "max": 10
+        }
+      },
+      "missing_gradual": {
+        "runs": 200,
+        "detected": 199,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "late": 3,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 16,
+          "p90": 26,
+          "max": 32
+        }
+      },
+      "pre_degraded_ramp": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 200,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 41.0,
+          "p90": 44,
+          "max": 48
+        }
+      },
+      "pre_degraded_step": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 200,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Unverified": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "operating_change": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 200,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    },
+    "reference/core": {
+      "normal": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Healthy": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "spikes": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Healthy": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "gradual": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 12.0,
+          "p90": 16,
+          "max": 20
+        }
+      },
+      "sudden": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 10.0,
+          "p90": 10,
+          "max": 10
+        }
+      },
+      "missing_gradual": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 5,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 16.0,
+          "p90": 27,
+          "max": 32
+        }
+      },
+      "pre_degraded_ramp": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 10.0,
+          "p90": 10,
+          "max": 14
+        }
+      },
+      "pre_degraded_step": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 10.0,
+          "p90": 10,
+          "max": 10
+        }
+      },
+      "operating_change": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 0,
+        "levels": {
+          "Healthy": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    },
+    "reference/extended": {
+      "normal": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 8,
+        "levels": {
+          "Healthy": 192,
+          "Unverified": 8
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "spikes": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 8,
+        "levels": {
+          "Healthy": 192,
+          "Unverified": 8
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      },
+      "gradual": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 6,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 12.0,
+          "p90": 16,
+          "max": 20
+        }
+      },
+      "sudden": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 5,
+        "levels": {
+          "Impaired": 160,
+          "Watch": 40
+        },
+        "delayMinutes": {
+          "median": 8.0,
+          "p90": 10,
+          "max": 10
+        }
+      },
+      "missing_gradual": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 2,
+        "falselyHealthy": 0,
+        "calibrationRejected": 3,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 16.0,
+          "p90": 26,
+          "max": 32
+        }
+      },
+      "pre_degraded_ramp": {
+        "runs": 200,
+        "detected": 200,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "late": 4,
+        "falselyHealthy": 0,
+        "calibrationRejected": 4,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": 8.0,
+          "p90": 10,
+          "max": 42
+        }
+      },
+      "pre_degraded_step": {
+        "runs": 200,
+        "detected": 194,
+        "falsePositives": 0,
+        "falseNegatives": 6,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 6,
+        "levels": {
+          "Impaired": 156,
+          "Watch": 38,
+          "Unverified": 6
+        },
+        "delayMinutes": {
+          "median": 9.0,
+          "p90": 10,
+          "max": 10
+        }
+      },
+      "operating_change": {
+        "runs": 200,
+        "detected": 0,
+        "falsePositives": 200,
+        "falseNegatives": 0,
+        "late": 0,
+        "falselyHealthy": 0,
+        "calibrationRejected": 2,
+        "levels": {
+          "Impaired": 200
+        },
+        "delayMinutes": {
+          "median": null,
+          "p90": null,
+          "max": null
+        }
+      }
+    }
+  },
+  "extendedSignalRuleOnThisSplit": {
+    "window": {
+      "falsePositivesCore": 3,
+      "falsePositivesExtended": 203,
+      "sumMedianDelayCore": 80.0,
+      "sumMedianDelayExtended": 77.0,
+      "adoptExtended": false
+    },
+    "reference": {
+      "falsePositivesCore": 0,
+      "falsePositivesExtended": 200,
+      "sumMedianDelayCore": 58.0,
+      "sumMedianDelayExtended": 53.0,
+      "adoptExtended": false
+    }
+  }
+}

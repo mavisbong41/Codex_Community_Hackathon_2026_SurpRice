@@ -38,7 +38,7 @@ class DegradationIntegrationTests(unittest.TestCase):
     def test_stable_sensors_keep_rul_state_and_report_no_change(self):
         result = self.predict(260, "simulated_hours", series())
         self.assertEqual((result["state"], result["changePoint"]), ("Healthy", "None"))
-        self.assertEqual(result["degradation"]["status"], "stable")
+        self.assertEqual(result["degradation"]["status"], "unverified")
 
     def test_degradation_never_improves_an_impaired_rul_state(self):
         result = self.predict(50, "simulated_hours", series())

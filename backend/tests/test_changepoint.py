@@ -3,7 +3,7 @@ import random
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from backend.app.changepoint import detect_degradation, legacy_detect_change_point, worse_state
+from backend.app.changepoint import calibrate_healthy_reference, detect_degradation, legacy_detect_change_point, worse_state
 from backend.evaluate_changepoint import evaluate, simulate
 
 
@@ -30,10 +30,49 @@ def series(n=150, onset=None, kind="gradual", seed=7, spikes=(), missing=()):
 
 
 class ChangePointTests(unittest.TestCase):
-    def test_normal_operation_stays_healthy(self):
+    def test_normal_operation_without_reference_is_unverified_not_healthy(self):
         result = detect_degradation(series())
-        self.assertEqual((result["status"], result["level"], result["detected"]), ("stable", "Healthy", False))
-        self.assertEqual(result["onset"], "None")
+        self.assertEqual((result["status"], result["level"], result["detected"]), ("unverified", "Unverified", False))
+        self.assertEqual((result["onset"], result["baselineSource"]), ("None", "window_start"))
+        self.assertIn("cannot be ruled out", result["summary"])
+
+    def test_normal_operation_with_healthy_reference_is_healthy(self):
+        reference = calibrate_healthy_reference(series(n=60, seed=99))
+        result = detect_degradation(series(), reference=reference)
+        self.assertEqual((result["status"], result["level"], result["baselineSource"]), ("stable", "Healthy", "machine_reference"))
+
+    def test_already_degraded_window_is_detected_only_with_reference(self):
+        # Degradation began 40 minutes before the window starts: the window baseline is already degraded.
+        rows = series(n=190, onset=0)[40:]
+        without = detect_degradation(rows)
+        self.assertNotEqual(without["level"], "Healthy")
+        plateau = [dict(row, temp=row["temp"] + 4.0, vibration=row["vibration"] + 0.45) for row in series(seed=3)]
+        self.assertEqual(detect_degradation(plateau)["level"], "Unverified")
+        reference = calibrate_healthy_reference(series(n=60, seed=99))
+        with_ref = detect_degradation(plateau, reference=reference)
+        self.assertTrue(with_ref["detected"])
+        self.assertLessEqual(with_ref["alarmIndex"], 10)
+        self.assertIn("healthy reference", with_ref["summary"])
+
+    def test_rising_start_without_reference_is_uncertain(self):
+        rising = [dict(row, temp=row["temp"] + 0.12 * i, vibration=row["vibration"] + 0.012 * i)
+                  for i, row in enumerate(series(n=45, seed=5))]
+        result = detect_degradation(rising)
+        self.assertIn(result["level"], ("Uncertain", "Watch", "Impaired"))
+        self.assertNotEqual(result["level"], "Healthy")
+
+    def test_calibration_rejects_degrading_or_short_windows(self):
+        with self.assertRaisesRegex(ValueError, "rises|sustained shift"):
+            calibrate_healthy_reference(series(n=120, onset=40))
+        with self.assertRaisesRegex(ValueError, "at least 30 valid readings"):
+            calibrate_healthy_reference(series(n=20))
+        reference = calibrate_healthy_reference(series(n=60))
+        self.assertEqual(set(reference["signals"]), {"vibration", "temp"})
+        self.assertGreater(reference["signals"]["temp"]["sigma"], 0)
+
+    def test_reference_keeps_spike_protection(self):
+        reference = calibrate_healthy_reference(series(n=60, seed=99))
+        self.assertFalse(detect_degradation(series(spikes=(5, 6, 60, 61, 120)), reference=reference)["detected"])
 
     def test_isolated_spikes_do_not_alarm_but_legacy_did(self):
         rows = series(spikes=(60, 61, 95, 130))
@@ -56,7 +95,8 @@ class ChangePointTests(unittest.TestCase):
 
     def test_healthy_to_impaired_transition_over_time(self):
         rows = series(onset=60)
-        levels = [detect_degradation(rows[:end])["level"] for end in range(55, 151, 5)]
+        reference = calibrate_healthy_reference(series(n=60, seed=99))
+        levels = [detect_degradation(rows[:end], reference=reference)["level"] for end in range(55, 151, 5)]
         self.assertEqual(levels[0], "Healthy")
         self.assertEqual(levels[-1], "Impaired")
         order = {"Healthy": 0, "Watch": 1, "Impaired": 2}
