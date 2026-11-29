@@ -1,5 +1,85 @@
 # SurpRice improvement progress
 
+## Batch 5B — Model Robustness, Validation Quality, and Machine Generalization (complete)
+
+### 1. Feature and validation correction (`e1a084e`, `8a47dc9`)
+
+- `machine_type_code` was `engine_id % 4` in the CMAPSS pipeline. It is removed from all CMAPSS v2 features (`backend/cmapss_v2.py`); the synthetic rice-machinery model keeps its real type code. Missing sensors now propagate as missing values to a fitted imputer.
+- Validation design, fixed before any result:
+  - 20 of the 100 training engines are held out (seed 23) and scored once.
+  - The other 80 go through 5-fold GroupKFold. Each validation engine is cut at 5 seeded cycles (at least 30 observed), and the model sees only cycles up to each cut (at most 48).
+  - 48 configurations: {factory, factory + raw-sensor tail mean and slope} × {Ridge α 1 / 10, GBR depth 3 n200 / depth 2 n400} × caps {none, 100, 115, 125, 135, 150}.
+  - Criterion: mean fold RMSE against uncapped labels. No official test labels are used.
+- Selected: factory + raw, GBR(depth 3, n 200), no cap. CV RMSE 25.75 ± 2.68. Best factory-only: 35.18; best Ridge: 32.11. Every cap did worse.
+- Untouched holdout (100 points, true RUL 0–327): MAE 21.32, RMSE 32.70, R² 0.780. The Batch 1-style factory GBR scores 28.90 / 41.08 / 0.653.
+- Official FD001 test, **exploratory only** (labels already seen in Batch 5A): MAE 18.46, RMSE 26.83, R² 0.583. The Batch 5A benchmark and its report are unchanged as the historical reference.
+- Artifact: `backend/models/cmapss_fd001_v2.joblib` (cycles, not served).
+
+### 2. Robustness
+
+All results are out-of-fold on the 80 selection engines: 400 points per setting, seed 23, with perturbations applied to raw sensors before feature extraction. RMSE (clean 25.89):
+
+| Perturbation | RMSE |
+|---|---|
+| Missing cycles 10% / 30% | 26.67 / 27.48 |
+| Spikes 2% / 10% | 27.09 / 28.03 |
+| Noise 0.5 / 1 std | 32.43 / 38.52 |
+| Last 30 / 20 / 10 cycles only | 30.95 / 38.10 / 57.95 |
+| Offset +1 std | 32.65 |
+| Drift to +2 std | 60.78 |
+
+Untouched transfer sets:
+
+| Set | RMSE | R² | Mean residual |
+|---|---|---|---|
+| FD003, unseen fault mode | 80.69 | −2.80 | −52 |
+| FD002, six operating conditions | 120.29 | −4.00 | −99 |
+| FD004 | 116.33 | −3.55 | −97 |
+
+The model does **not** generalise to new fault modes or operating regimes.
+
+### 3. Change-point detection (`44f63b4`, `7874dea`, `92e19f8`, `4872cd1`)
+
+- `robust_cusum_v2` adds machine-specific healthy references from `calibrate_healthy_reference()`. Calibration rejects short windows, rising windows (trend measured against detrended residual spread) and windows with a sustained shift.
+- Without a reference, a quiet window is **Unverified** (or **Uncertain** if it was already rising) and never Healthy. Spike suppression is unchanged.
+- `POST /api/machines/{id}/healthy-reference` stores the reference on the machine document. Predictions use it, machine health reports its source, and the UI shows which baseline was used. The demo seed calibrates from its first 40 minutes, which are healthy by construction.
+- `backend/evaluate_changepoint_v2.py`: rules fixed and checked on tuning seeds 0–59; held-out seeds 2000–2199, 200 runs per scenario.
+  - With a reference: 0 FP and 0 FN in all 8 scenarios. Pre-window ramp and pre-window step detected in 10 min (median).
+  - Without a reference: a pre-window step is missed in 200/200 runs, but reported Unverified, never Healthy. A pre-window ramp is detected at 42 min. 3 FP in 1,600 runs.
+- Load and energy: the rule fixed beforehand rejected them. They cut median delay by 3–5 min but raised 200/200 false alarms on throughput changes. The simulation couples them to degradation by construction.
+
+### 4. Machine configurability (`7874dea`)
+
+- `backend/config/machine_profiles.json` plus a validating loader (`backend/app/profiles.py`). It replaces hardcoded type codes, base RUL hours, speed units, demo telemetry profiles, lines and demo machines.
+- Unregistered machine types fail closed. The CMAPSS and synthetic training datasets are byte-identical after the change (SHA-256 checked).
+- `backend/README.md` documents sensor requirements, how to register instances and types, calibration, and retraining requirements.
+
+### 5. External datasets
+
+From the official UCI pages:
+- AI4I 2020: synthetic, 10,000 independent rows, failure classification, no trajectories or RUL.
+- MetroPT-3: real compressor data, officially unlabelled, 4 air-leak failure reports, no vibration channel.
+
+Neither supports RUL-regression validation, and neither was downloaded or used. Documented in the README.
+
+### 6. Regression testing
+
+- 81 backend tests (56 before), including the in-memory Firestore workflow and reference API. 17 frontend Node tests. ESLint clean. Vite build passes with the existing large-chunk warning.
+- Firestore emulator (`demo-surprice-batch5b`):
+  - Seed plus reference calibration: healthy machines Healthy versus their reference; Line 2 Conveyor true onset 17:13, estimated 17:18, detected 17:26; Line 3 Palletizer Impaired.
+  - Healthy-reference endpoint over HTTP: 200 for a healthy window; 422 for a degrading window and a short window; 404 for an unknown machine.
+  - Batch 3 maintenance lifecycle: 14/14 over HTTP.
+  - Browser: dashboard and maintenance views show the baseline source; the 3D twin still renders.
+- Commits gated on test exit codes; no Co-Authored-By trailers.
+
+### Limitations and next step
+
+- All RUL evidence is simulated turbofan data in cycles. The hour-based dashboard model is synthetic. Nothing here establishes rice-machinery accuracy.
+- Short histories, sustained drift, new fault modes and multi-regime operation break the CMAPSS model. Operating-condition normalisation was not attempted.
+- Healthy references depend on an operator confirming a healthy period; the demo seed's period is healthy by construction. Without a reference, pre-window degradation that has plateaued cannot be detected, only flagged as Unverified.
+- Change-point thresholds and the load/energy decision come from simulation, not field data.
+- Next step: stop here; Batch 6A is not started. Candidates: collect real rice-mill telemetry with maintenance labels; regime-normalised CMAPSS features evaluated on FD002/FD004 only through a new validation design; an operator workflow for recalibrating references after maintenance.
+
 ## Batch 5A — Independent RUL Benchmark Validation (complete)
 
 - Data: NASA PCoE "Turbofan Engine Degradation Simulation Data Set" archive from `phm-datasets.s3.amazonaws.com`, the download linked from NASA's PCoE repository page. data.nasa.gov was unreachable.
