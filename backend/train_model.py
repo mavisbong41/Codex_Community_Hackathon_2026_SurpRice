@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import math
 import random
 import sys
@@ -18,7 +19,7 @@ from backend.app.repository import insert_model_run
 
 DATA_DIR = ROOT / "backend" / "data"
 CMAPSS_ZIP = DATA_DIR / "CMAPSSData.zip"
-DATASET_NAME = "NASA CMAPSS FD001 benchmark if available; generated noisy SME benchmark fallback"
+DATASET_NAME = "NASA CMAPSS FD001"
 RANDOM_SEED = 17
 
 PROFILES = {
@@ -87,14 +88,17 @@ def _sensor_row_to_telemetry(values: list[float]) -> dict:
     }
 
 
-def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, str] | None:
+def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, np.ndarray, str]:
     if not CMAPSS_ZIP.exists():
-        return None
+        raise FileNotFoundError(
+            f"CMAPSS dataset not found at {CMAPSS_ZIP}. "
+            "Place the official CMAPSSData.zip there, or explicitly pass --dataset synthetic."
+        )
 
     with zipfile.ZipFile(CMAPSS_ZIP) as zf:
         candidates = [name for name in zf.namelist() if name.endswith("train_FD001.txt")]
         if not candidates:
-            return None
+            raise ValueError("CMAPSS archive has no train_FD001.txt")
         raw = zf.read(candidates[0]).decode("utf-8", errors="ignore").splitlines()
 
     by_engine: dict[int, list[tuple[int, list[float]]]] = {}
@@ -109,6 +113,7 @@ def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, str] 
 
     xs: list[list[float]] = []
     ys: list[float] = []
+    groups: list[int] = []
     machine_types = list(PROFILES)
     for engine_id, sequence in by_engine.items():
         sequence = sorted(sequence, key=lambda item: item[0])
@@ -120,21 +125,24 @@ def make_cmapss_dataset(window: int = 48) -> tuple[np.ndarray, np.ndarray, str] 
             rul = max(12.0, float(max_cycle - sequence[idx - 1][0]))
             xs.append([float(features[name]) for name in FEATURE_NAMES])
             ys.append(rul)
+            groups.append(engine_id)
 
-    if len(xs) < 100:
-        return None
+    if len(xs) < 100 or len(set(groups)) < 3:
+        raise ValueError("CMAPSS FD001 needs at least 100 windows from 3 engines")
     return (
         np.asarray(xs, dtype=float),
         np.asarray(ys, dtype=float),
+        np.asarray(groups, dtype=int),
         "NASA CMAPSS FD001 turbofan degradation benchmark mapped to SME machine telemetry features",
     )
 
 
-def make_generated_dataset(samples_per_type: int = 620) -> tuple[np.ndarray, np.ndarray, str]:
+def make_generated_dataset(samples_per_type: int = 620) -> tuple[np.ndarray, np.ndarray, np.ndarray, str]:
     random.seed(RANDOM_SEED)
     np.random.seed(RANDOM_SEED)
     xs = []
     ys = []
+    groups = []
     for machine_type, profile in PROFILES.items():
         for _ in range(samples_per_type):
             age_ratio = random.random()
@@ -146,27 +154,48 @@ def make_generated_dataset(samples_per_type: int = 620) -> tuple[np.ndarray, np.
             true_rul += random.gauss(0, 8)
             xs.append([float(features[name]) for name in FEATURE_NAMES])
             ys.append(max(12.0, true_rul))
+            groups.append(len(groups))  # Each generated window is an independent simulated asset.
     return (
         np.asarray(xs, dtype=float),
         np.asarray(ys, dtype=float),
+        np.asarray(groups, dtype=int),
         "Generated noisy SME rice machinery degradation benchmark with missing values and outlier spikes",
     )
 
 
-def train() -> dict:
+def split_by_engine(x: np.ndarray, y: np.ndarray, groups: np.ndarray):
+    from sklearn.model_selection import GroupShuffleSplit
+
+    if len(x) != len(y) or len(x) != len(groups):
+        raise ValueError("Features, labels, and engine IDs must have equal lengths")
+    if len(np.unique(groups)) < 3:
+        raise ValueError("At least 3 distinct engines are required for a grouped split")
+    splitter = GroupShuffleSplit(n_splits=1, test_size=0.22, random_state=RANDOM_SEED)
+    train_idx, test_idx = next(splitter.split(x, y, groups))
+    if not set(groups[train_idx]).isdisjoint(set(groups[test_idx])):
+        raise AssertionError("Engine IDs overlap between training and test sets")
+    return train_idx, test_idx
+
+
+def train(dataset: str = "cmapss") -> dict:
     try:
         import joblib
         from sklearn.ensemble import GradientBoostingRegressor
         from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-        from sklearn.model_selection import train_test_split
     except ImportError as exc:
         raise SystemExit(
             "Training requires scikit-learn and joblib. Run: py -m pip install -r backend\\requirements.txt"
         ) from exc
 
-    dataset = make_cmapss_dataset() or make_generated_dataset()
-    x, y, dataset_name = dataset
-    x_train, x_test, y_train, y_test = train_test_split(x, y, test_size=0.22, random_state=RANDOM_SEED)
+    if dataset == "cmapss":
+        x, y, groups, dataset_name = make_cmapss_dataset()
+    elif dataset == "synthetic":
+        x, y, groups, dataset_name = make_generated_dataset()
+    else:
+        raise ValueError(f"Unknown dataset: {dataset}")
+    train_idx, test_idx = split_by_engine(x, y, groups)
+    x_train, x_test = x[train_idx], x[test_idx]
+    y_train, y_test = y[train_idx], y[test_idx]
     model = GradientBoostingRegressor(
         n_estimators=260,
         learning_rate=0.045,
@@ -186,9 +215,17 @@ def train() -> dict:
         "model": model,
         "featureNames": FEATURE_NAMES,
         "featureImportances": model.feature_importances_.tolist(),
-        "featureMeans": {name: float(x[:, i].mean()) for i, name in enumerate(FEATURE_NAMES)},
+        "featureMeans": {name: float(x_train[:, i].mean()) for i, name in enumerate(FEATURE_NAMES)},
         "metrics": metrics,
         "dataset": dataset_name,
+        "split": {
+            "method": "GroupShuffleSplit by engine ID (22% held-out engines)",
+            "seed": RANDOM_SEED,
+            "trainWindows": len(train_idx),
+            "testWindows": len(test_idx),
+            "trainEngines": len(np.unique(groups[train_idx])),
+            "testEngines": len(np.unique(groups[test_idx])),
+        },
         "trainedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "typeCode": TYPE_CODE,
     }
@@ -210,7 +247,10 @@ def train() -> dict:
 
 
 def main() -> None:
-    artifact = train()
+    parser = argparse.ArgumentParser(description="Train a RUL model on CMAPSS FD001 or explicitly selected synthetic data.")
+    parser.add_argument("--dataset", choices=("cmapss", "synthetic"), default="cmapss")
+    args = parser.parse_args()
+    artifact = train(dataset=args.dataset)
     metrics = artifact["metrics"]
     print(
         "Trained "
