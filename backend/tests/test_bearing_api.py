@@ -16,6 +16,11 @@ ARTIFACT = {"version": "fixture-model", "model": ConstantModel(20.0), "features"
             "trainingBearings": ["fixture"], "targetUnit": bearing.RUL_UNIT}
 
 
+DETECTOR = {"version": "fixture-warning", "config": {"kind": "threshold", "T": 2.0, "m": 2},
+            "rule": "HI >= 2.0 for 2 consecutive recordings", "status": "provisional",
+            "heldOutEvaluation": {"note": "fixture"}, "selectedOn": ["fixture"]}
+
+
 class FakeRequest:
     def __init__(self, body: bytes):
         self._body = body
@@ -37,6 +42,7 @@ class BearingApiTests(unittest.TestCase):
         self.patches = [patch.object(repository, "db", return_value=self.database),
                         patch.object(bearing_repository, "db", return_value=self.database),
                         patch.object(bearing_repository, "load_model", return_value=ARTIFACT),
+                        patch.object(bearing_repository, "load_warning_detector", return_value=DETECTOR),
                         patch.object(main, "init_firebase")]
         for p in self.patches:
             p.start()
@@ -60,7 +66,8 @@ class BearingApiTests(unittest.TestCase):
         self.assertEqual(asset["operatingCondition"]["rpm"], 2100)
         self.assertFalse(asset["calibration"]["factoryCalibrated"])
         self.assertEqual(asset["prediction"]["status"], "insufficient_data")
-        self.assertFalse(asset["recommendation"]["canSchedule"])
+        self.assertEqual(asset["degradationEvidence"]["status"], "insufficient_data")
+        self.assertEqual((asset["recommendation"]["inspectionRecommended"], asset["recommendation"]["canSchedule"]), (False, True))
 
     def test_chronological_ingestion_inference_and_rejections(self):
         for sequence in range(1, 10):
@@ -105,7 +112,8 @@ class BearingApiTests(unittest.TestCase):
         for sequence in range(1, 11):
             result = main.ingest_bearing_measurement("b3", measurement(sequence))
         self.assertEqual(result["prediction"]["status"], "unsupported")
-        self.expect(422, main.schedule_bearing_inspection, "b3", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+        manual = main.schedule_bearing_inspection("b3", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+        self.assertEqual((manual["trigger"], manual["rulValue"]), ("manual", None))
         self.expect(422, main.register_bearing_asset, "b1", main.BearingAssetIn(condition=1))
         self.expect(422, main.register_bearing_asset, "b9", main.BearingAssetIn(condition=9))
 
@@ -116,7 +124,9 @@ class BearingApiTests(unittest.TestCase):
                                                        main.BearingInspectionIn(scheduledFor="2026-12-10")))
         action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(
             scheduledFor="2026-12-10", operatorConfirmed=True, note="Check outer race"))
-        self.assertEqual((action["rulUnit"], action["status"], action["priority"]), ("accelerated_test_minutes", "planned", "dueSoon"))
+        self.assertEqual((action["rulUnit"], action["status"], action["priority"]), ("accelerated_test_minutes", "planned", "planned"))
+        self.assertEqual((action["trigger"], action["dateSource"], action["evidenceAtScheduling"]["status"]),
+                         ("manual", "operator_chosen", "no_warning"))
         stored = self.database.collection("maintenance_actions").document(action["id"]).get().to_dict()
         self.assertEqual((stored["asset_kind"], stored["date_source"]), ("bearing", "operator_chosen"))
         moved = main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-12"))
@@ -126,6 +136,40 @@ class BearingApiTests(unittest.TestCase):
         self.assertEqual(main.bearing_asset("b1")["actions"][0]["status"], "completed")
         # Rice-machine maintenance overview still works with a bearing action present.
         self.assertIn("actions", main.maintenance_snapshot())
+
+
+    def test_sustained_vibration_rise_raises_provisional_warning_and_evidence(self):
+        for sequence in range(1, 13):
+            main.ingest_bearing_measurement("b1", measurement(sequence))
+        quiet = main.bearing_asset("b1")
+        self.assertEqual(quiet["degradationEvidence"]["status"], "no_warning")
+        self.assertFalse(quiet["recommendation"]["inspectionRecommended"])
+        for sequence in range(13, 16):
+            main.ingest_bearing_measurement("b1", measurement(sequence, scale=3.0))
+        asset = main.bearing_asset("b1")
+        evidence = asset["degradationEvidence"]
+        self.assertEqual((evidence["status"], evidence["firstAlarmSequence"], evidence["firstAlarmMinute"]), ("warning", 14, 13))
+        self.assertTrue(evidence["provisional"])
+        self.assertFalse(evidence["validatedOperatingLimit"])
+        self.assertGreater(evidence["currentHi"], 2.0)
+        self.assertAlmostEqual(evidence["baseline"]["hRmsG"], 0.3 * (1 + 1 / 9) ** 0.5 / 2 ** 0.5, delta=0.05)
+        self.assertEqual(evidence["baseline"]["fromRecordings"], [1, 10])
+        self.assertTrue(asset["history"][-1]["warningConditionMet"])
+        self.assertFalse(asset["history"][5]["warningConditionMet"])
+        rec = asset["recommendation"]
+        self.assertEqual((rec["priority"], rec["inspectionRecommended"], rec["validatedLimit"]), ("dueSoon", True, False))
+        action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+        self.assertEqual((action["trigger"], action["evidenceAtScheduling"]["firstAlarmMinute"]), ("vibration_warning", 13))
+        self.assertIn("provisional vibration warning", action["action"])
+
+    def test_no_detector_installed_still_allows_manual_inspection(self):
+        with patch.object(bearing_repository, "load_warning_detector", return_value=None):
+            for sequence in range(1, 11):
+                main.ingest_bearing_measurement("b1", measurement(sequence))
+            asset = main.bearing_asset("b1")
+            self.assertEqual(asset["degradationEvidence"]["status"], "detector_unavailable")
+            action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+            self.assertEqual(action["trigger"], "manual")
 
 
 if __name__ == "__main__":

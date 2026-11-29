@@ -115,32 +115,35 @@ class BearingInferenceTests(unittest.TestCase):
         self.assertEqual(bearing.predict(None, rows, 1)["status"], "model_unavailable")
         self.assertEqual(bearing.predict(self.artifact, rows, 3)["status"], "unsupported")
         self.assertEqual(bearing.predict(self.artifact, rows[:5], 1)["status"], "insufficient_data")
-        for status in ("unsupported", "insufficient_data"):
-            rec = bearing.recommendation({"status": status, "summary": "x"})
-            self.assertEqual((rec["priority"], rec["canSchedule"]), ("review", False))
+        for status in ("insufficient_data", "detector_unavailable"):
+            rec = bearing.evidence_recommendation({"status": status, "rule": None})
+            # No recommendation can be supported, but a manual, operator-dated inspection is still allowed.
+            self.assertEqual((rec["priority"], rec["inspectionRecommended"], rec["canSchedule"]), ("review", False, True))
 
-    def test_prediction_and_recommendation_use_test_minutes_not_hours(self):
+    def test_prediction_uses_test_minutes_and_is_marked_unreliable(self):
         result = bearing.predict(self.artifact, fixture_history(12), 1)
         self.assertEqual((result["status"], result["rulValue"], result["rulUnit"]), ("ok", 30, "accelerated_test_minutes"))
-        rec = bearing.recommendation(result)
-        self.assertEqual(rec["priority"], "dueSoon")  # 30 / 140 <= 25% of reference life
-        self.assertTrue(rec["requiresOperatorDate"])
-        self.assertIn("not a confirmed failure date", rec["summary"])
+        self.assertEqual(result["reliability"], "unreliable")
+        self.assertIn("never sets an inspection date", result["summary"])
 
     def test_estimate_basis_is_reported_honestly(self):
         rows = fixture_history(12)
         self.assertEqual(bearing.predict(self.artifact, rows, 1)["estimateBasis"], "vibration_features")
         age = {**self.artifact, "model": AgeBaseline().fit(None, None, [100, 140])}
         result = bearing.predict(age, rows, 1)
-        self.assertEqual((result["estimateBasis"], result["rulValue"]), ("age", 120 - 11))
-        self.assertIn("not in this number", result["summary"])
+        self.assertEqual((result["estimateBasis"], result["estimateKind"], result["rulValue"]),
+                         ("age", "statistical_lifetime_baseline", 120 - 11))
+        self.assertIn("Statistical lifetime baseline, not a vibration-based prediction", result["summary"])
 
-    def test_recommendation_thresholds(self):
-        base = {"status": "ok", "rulValue": 100, "referenceLifeMinutes": 140.0}
-        self.assertEqual(bearing.recommendation({**base, "healthIndicator": 1.2})["priority"], "planned")
-        self.assertEqual(bearing.recommendation({**base, "healthIndicator": 2.5})["priority"], "dueSoon")
-        self.assertEqual(bearing.recommendation({**base, "healthIndicator": 4.5})["priority"], "critical")
-        self.assertEqual(bearing.recommendation({**base, "rulValue": 10, "healthIndicator": 1.0})["priority"], "critical")
+    def test_recommendation_comes_from_vibration_evidence_only(self):
+        warning = bearing.evidence_recommendation({"status": "warning", "rule": "HI >= 4.0 for 3 consecutive recordings",
+                                                    "firstAlarmMinute": 134, "currentHi": 4.4})
+        self.assertEqual((warning["priority"], warning["inspectionRecommended"], warning["validatedLimit"]), ("dueSoon", True, False))
+        self.assertIn("not a validated operating limit", warning["summary"])
+        self.assertIn("does not imply a failure date", warning["summary"])
+        quiet = bearing.evidence_recommendation({"status": "no_warning", "rule": "r", "currentHi": 1.3})
+        self.assertEqual((quiet["priority"], quiet["inspectionRecommended"], quiet["canSchedule"]), ("planned", False, True))
+        self.assertNotIn("test-minutes remaining", quiet["summary"])
 
 
 class TrainingPipelineTests(unittest.TestCase):

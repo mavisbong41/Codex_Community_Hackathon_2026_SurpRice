@@ -369,6 +369,10 @@ def _maintenance_action(data: dict) -> dict:
         "updatedAt": data.get("updated_at", data["created_at"]),
         "completedAt": data.get("completed_at"),
         "history": data.get("history", []),
+        "assetKind": data.get("asset_kind", "machine"),
+        "trigger": data.get("trigger"),
+        "dateSource": data.get("date_source"),
+        "evidenceAtScheduling": data.get("evidence_at_scheduling"),
     }
 
 

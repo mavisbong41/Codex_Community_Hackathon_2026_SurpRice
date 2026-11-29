@@ -21,11 +21,14 @@ from pathlib import Path
 import numpy as np
 from google.cloud.firestore_v1 import Query
 
-from . import bearing
+import json
+
+from . import bearing, bearing_warning
 from .firebase_db import db, doc_to_dict, docs_to_dicts
 from .repository import _maintenance_action, _validated_date, utc_now
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_c1_v1.joblib"
+WARNING_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_warning_v1.json"
 DATA_SOURCES = {
     "real_measured_historical_replay": "Real measured laboratory data, replayed from recorded files (not live)",
     "live_sensor": "Live equipment telemetry from a connected physical sensor",
@@ -43,6 +46,45 @@ def load_model() -> dict | None:
     if artifact.get("targetUnit") != bearing.RUL_UNIT:
         raise ValueError("Bearing model must predict accelerated_test_minutes")
     return artifact
+
+
+@lru_cache(maxsize=1)
+def load_warning_detector() -> dict | None:
+    path = Path(os.getenv("SURPRICE_BEARING_WARNING") or WARNING_PATH)
+    if not path.exists():
+        return None
+    detector = json.loads(path.read_text(encoding="utf-8"))
+    if detector.get("status") != "provisional" or "config" not in detector:
+        raise ValueError("Bearing warning detector file is malformed")
+    return detector
+
+
+def degradation_evidence(records: list[dict], detector: dict | None = None) -> dict:
+    """Measured vibration evidence at the latest recording, from recordings up to it only."""
+    detector = detector if detector is not None else load_warning_detector()
+    if detector is None:
+        return {"status": "detector_unavailable", "rule": None}
+    state = bearing_warning.evaluate_state(records, detector["config"])
+    evidence = {
+        "status": state["status"], "rule": detector["rule"], "detectorVersion": detector["version"],
+        "provisional": True, "validatedOperatingLimit": False,
+        "heldOutEvaluation": detector.get("heldOutEvaluation"), "selectedOn": detector.get("selectedOn"),
+    }
+    if state["status"] == "insufficient_data":
+        return {**evidence, "recordsNeeded": bearing_warning.BASELINE_RECORDS, "records": len(records)}
+    latest = max(records, key=lambda r: r["sequence"])
+    first = state["firstAlarmSequence"]
+    return {
+        **evidence,
+        "baseline": {"hRmsG": round(state["baseline"]["hRms"], 6), "vRmsG": round(state["baseline"]["vRms"], 6),
+                     "fromRecordings": [state["baseline"]["records"][0], state["baseline"]["records"][-1]]},
+        "current": {"sequence": latest["sequence"], "hRmsG": latest["h_rms"], "vRmsG": latest["v_rms"],
+                    "hKurtosis": latest["h_kurtosis"], "vKurtosis": latest["v_kurtosis"]},
+        "currentHi": state["currentHi"], "currentConditionMet": state["currentConditionMet"],
+        "trendLogHiPerRecording": bearing_warning.trend(records),
+        "firstAlarmSequence": first, "firstAlarmMinute": None if first is None else first - 1,
+        "persistence": state["persistence"],
+    }
 
 
 def _asset_ref(asset_id: str):
@@ -129,6 +171,8 @@ def asset_summary(asset_id: str, include_history: bool = False) -> dict:
     asset = doc_to_dict(snapshot)
     model = load_model()
     prediction = latest_prediction(asset_id) or bearing.predict(model, [], asset["condition"])
+    records = _records(asset_id)
+    evidence = degradation_evidence(records)
     supported = bool(model and asset["condition"] in model["conditions"])
     summary = {
         "id": asset_id, "name": asset["name"], "kind": "bearing",
@@ -153,11 +197,15 @@ def asset_summary(asset_id: str, include_history: bool = False) -> dict:
                     "Not calibrated to rice-factory duty cycles; RUL is not a factory deadline.",
         },
         "prediction": prediction,
-        "recommendation": bearing.recommendation(prediction),
+        "degradationEvidence": evidence,
+        "recommendation": bearing.evidence_recommendation(evidence),
         "actions": asset_actions(asset_id),
     }
     if include_history:
-        records = _records(asset_id)
+        flags = {}
+        if evidence.get("status") in ("warning", "no_warning"):
+            state = bearing_warning.evaluate_state(records, load_warning_detector()["config"])
+            flags = {point["sequence"]: point["conditionMet"] for point in state["series"]}
         h0 = v0 = None
         if len(records) >= bearing.BASELINE_RECORDS:
             h0 = float(np.median([r["h_rms"] for r in records[:bearing.BASELINE_RECORDS]]))
@@ -166,6 +214,7 @@ def asset_summary(asset_id: str, include_history: bool = False) -> dict:
             "sequence": r["sequence"], "elapsedMinutes": r["elapsedMinutes"],
             "hRms": r["h_rms"], "vRms": r["v_rms"], "hKurtosis": r["h_kurtosis"], "vKurtosis": r["v_kurtosis"],
             "hRmsRatio": round(r["h_rms"] / h0, 4) if h0 else None, "vRmsRatio": round(r["v_rms"] / v0, 4) if v0 else None,
+            "warningConditionMet": flags.get(r["sequence"], False),
         } for r in records]
     return summary
 
@@ -175,22 +224,30 @@ def list_assets() -> list[dict]:
 
 
 def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: bool, note: str | None = None) -> dict:
-    """Record an operator-scheduled inspection. The date is the operator's choice, never derived from RUL."""
+    """Record an operator-scheduled inspection. The date is the operator's choice, never derived from RUL.
+
+    Allowed with or without an active warning or a usable RUL estimate (manual inspection); the evidence at
+    the time of scheduling is stored with the action.
+    """
     if not operator_confirmed:
-        raise ValueError("operatorConfirmed must be true: bearing RUL is an accelerated-test estimate, so an operator "
-                         "must choose and confirm any inspection date")
+        raise ValueError("operatorConfirmed must be true: an operator must choose and confirm any inspection date")
     summary = asset_summary(asset_id)
-    prediction = summary["prediction"]
-    if prediction.get("status") != "ok":
-        raise ValueError(f"No reliable bearing estimate ({prediction.get('status')}); review the asset first")
     scheduled_for = _validated_date(scheduled_for)
+    evidence = summary["degradationEvidence"]
+    prediction = summary["prediction"]
+    warning = evidence.get("status") == "warning"
     created_at = utc_now()
     doc = db().collection("maintenance_actions").document()
     row = {
         "id": doc.id, "machine_id": asset_id, "asset_kind": "bearing",
         "scheduled_for": scheduled_for, "priority": summary["recommendation"]["priority"],
-        "rul_value": prediction["rulValue"], "rul_unit": bearing.RUL_UNIT, "rul_basis": bearing.RUL_BASIS,
-        "action": "Inspect bearing (operator-scheduled review of vibration estimate)",
+        "rul_value": prediction.get("rulValue") if prediction.get("status") == "ok" else None,
+        "rul_unit": bearing.RUL_UNIT, "rul_basis": bearing.RUL_BASIS,
+        "action": ("Inspect bearing: provisional vibration warning" if warning
+                   else "Inspect bearing: manual inspection (no active warning)"),
+        "trigger": "vibration_warning" if warning else "manual",
+        "evidence_at_scheduling": {key: evidence.get(key) for key in
+                                   ("status", "rule", "currentHi", "firstAlarmMinute", "detectorVersion")},
         "date_source": "operator_chosen", "status": "planned", "created_at": created_at, "updated_at": created_at,
         "history": [{"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for,
                      "note": note or "Operator confirmed inspection date; not derived from RUL"}],

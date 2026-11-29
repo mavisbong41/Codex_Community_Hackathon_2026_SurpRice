@@ -194,32 +194,38 @@ def health_indicator(vector: dict) -> float:
     return round(max(vector["h_rms_ratio"], vector["v_rms_ratio"]), 3)
 
 
-# Provisional decision rules (documented in README; not validated for factory use).
+# Batch 5C provisional thresholds, kept only so backend/bearing_train.py reproduces its historical report.
+# Application recommendations use the held-out-evaluated warning detector instead (evidence_recommendation).
 CRITICAL_HI, DUE_SOON_HI = 4.0, 2.0
 CRITICAL_FRACTION, DUE_SOON_FRACTION = 0.10, 0.25
 
 
-def recommendation(prediction: dict) -> dict:
-    status = prediction.get("status")
-    if status != "ok":
-        return {"priority": "review", "canSchedule": False, "requiresOperatorDate": True,
-                "summary": prediction.get("summary", "Reliable inference is not possible for this asset."),
-                "rule": status}
-    hi = prediction["healthIndicator"]
-    fraction = prediction["rulValue"] / prediction["referenceLifeMinutes"]
-    if hi >= CRITICAL_HI or fraction <= CRITICAL_FRACTION:
-        priority, rule = "critical", f"HI >= {CRITICAL_HI} or estimated RUL <= {int(CRITICAL_FRACTION * 100)}% of reference life"
-    elif hi >= DUE_SOON_HI or fraction <= DUE_SOON_FRACTION:
-        priority, rule = "dueSoon", f"HI >= {DUE_SOON_HI} or estimated RUL <= {int(DUE_SOON_FRACTION * 100)}% of reference life"
-    else:
-        priority, rule = "planned", "below inspection thresholds; continue monitoring"
-    action = {"critical": "Inspect bearing now", "dueSoon": "Plan bearing inspection", "planned": "Continue monitoring"}[priority]
-    return {
-        "priority": priority, "canSchedule": True, "requiresOperatorDate": True, "rule": rule,
-        "summary": (f"{action}. Vibration RMS is {hi:.2f}x this bearing's healthy baseline; estimated remaining "
-                    f"accelerated-test life {prediction['rulValue']} test-minutes. This is a laboratory-test estimate, "
-                    "not a confirmed failure date or a factory maintenance deadline; the operator chooses any date."),
-    }
+def evidence_recommendation(evidence: dict) -> dict:
+    """Inspection recommendation from measured vibration evidence only; never from the RUL estimate.
+
+    Manual inspection records are always allowed (operator-confirmed date). No failure date or deadline is
+    produced.
+    """
+    status = evidence.get("status")
+    common = {"canSchedule": True, "requiresOperatorDate": True, "basis": "vibration_warning",
+              "validatedLimit": False, "rule": evidence.get("rule")}
+    if status == "insufficient_data":
+        return {**common, "priority": "review", "inspectionRecommended": False,
+                "summary": f"Not enough recordings to establish this bearing's healthy baseline "
+                           f"({BASELINE_RECORDS} needed). No warning can be assessed yet; a manual inspection can still be recorded."}
+    if status == "detector_unavailable":
+        return {**common, "priority": "review", "inspectionRecommended": False,
+                "summary": "No evaluated warning detector is installed; run backend/bearing_warning_eval.py. "
+                           "A manual inspection can still be recorded."}
+    if status == "warning":
+        return {**common, "priority": "dueSoon", "inspectionRecommended": True,
+                "summary": (f"Provisional vibration warning since test-minute {evidence['firstAlarmMinute']}: "
+                            f"{evidence['rule']} (HI now {evidence['currentHi']}x the healthy baseline). An inspection is "
+                            "recommended; choose a date. This is a provisional laboratory-derived warning, not a validated "
+                            "operating limit, and it does not imply a failure date.")}
+    return {**common, "priority": "planned", "inspectionRecommended": False,
+            "summary": (f"No vibration warning: {evidence.get('rule')} has not occurred (HI now {evidence.get('currentHi')}x "
+                        "the healthy baseline). Continue monitoring; a manual inspection can still be recorded.")}
 
 
 def predict(artifact: dict | None, history: list[dict], condition: int | None) -> dict:
@@ -245,8 +251,12 @@ def predict(artifact: dict | None, history: list[dict], condition: int | None) -
         "elapsedMinutes": int(vector["elapsed_minutes"]), "healthIndicator": health_indicator(vector),
         "referenceLifeMinutes": artifact["referenceLifeMinutes"][str(condition)],
         "estimateBasis": "age" if isinstance(artifact["model"], AgeBaseline) else "vibration_features",
-        "summary": ("Age-based estimate: median life of the training bearings minus elapsed test-minutes. Vibration is "
-                    "reflected in the health indicator, not in this number."
+        "estimateKind": "statistical_lifetime_baseline" if isinstance(artifact["model"], AgeBaseline) else "learned_regression",
+        "reliability": "unreliable",
+        "summary": ("Statistical lifetime baseline, not a vibration-based prediction: median life of the training "
+                    "bearings minus elapsed test-minutes. Held-out RUL evaluation was unreliable (see README), so this "
+                    "number never sets an inspection date."
                     if isinstance(artifact["model"], AgeBaseline) else
-                    "Estimated remaining accelerated-test minutes from vibration features recorded so far."),
+                    "Remaining accelerated-test minutes from vibration features. Held-out RUL evaluation was unreliable, "
+                    "so this number never sets an inspection date."),
     }
