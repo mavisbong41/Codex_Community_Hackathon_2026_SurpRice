@@ -185,6 +185,18 @@ def nasa_score(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return float(np.sum(np.where(d < 0, np.exp(-d / 13) - 1, np.exp(d / 10) - 1)))
 
 
+def paired_bootstrap(y_true: np.ndarray, pred_a: np.ndarray, pred_b: np.ndarray, n: int = 5000, seed: int = SEED) -> dict:
+    """95% CI of (A − B) for MAE and RMSE, resampling test engines with replacement."""
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(y_true), size=(n, len(y_true)))
+    err_a, err_b = y_true[idx] - pred_a[idx], y_true[idx] - pred_b[idx]
+    mae = np.abs(err_a).mean(axis=1) - np.abs(err_b).mean(axis=1)
+    rmse = np.sqrt((err_a ** 2).mean(axis=1)) - np.sqrt((err_b ** 2).mean(axis=1))
+    ci = lambda values: [round(float(np.percentile(values, 2.5)), 2), round(float(np.percentile(values, 97.5)), 2)]
+    return {"maeDiff95": ci(mae), "rmseDiff95": ci(rmse), "resamples": n,
+            "probAHasLowerMae": round(float((mae < 0).mean()), 3)}
+
+
 def score_official_test(predictions: dict, labels: list[int], observed: list[int]) -> dict:
     """The only place official test labels are used: score already-fixed predictions."""
     y_true = np.asarray(labels, dtype=float)
@@ -281,6 +293,12 @@ def run(data: Path, output_dir: Path = REPORT_DIR) -> dict:
         "savedArtifactMatchesBatch1Refit": artifact_matches,
         "capSelection": caps,
         "officialTest": score_official_test(predictions, labels, observed),
+        "gbrMinusRidge": {
+            setting: paired_bootstrap(np.asarray(labels, dtype=float),
+                                      predictions[f"GradientBoostingRegressor ({setting})"],
+                                      predictions[f"Ridge baseline ({setting})"])
+            for setting in ("Batch 1 partition, uncapped", "all 100 training engines, uncapped")
+        },
         "limitation": "FD001 is simulated turbofan data mapped to illustrative factory-style channels. These metrics "
                       "measure benchmark performance in cycles; they do not establish rice-factory accuracy and are "
                       "not comparable to the hour-based synthetic dashboard model.",

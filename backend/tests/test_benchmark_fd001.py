@@ -103,6 +103,14 @@ class BenchmarkFd001Tests(unittest.TestCase):
         capped = models["GradientBoostingRegressor (all 100 training engines, cap 125, sensitivity only)"]
         self.assertLess(capped.predict(x).max(), 130)  # boosting may overshoot the cap slightly
 
+    def test_paired_bootstrap_detects_clear_difference_and_is_reproducible(self):
+        y = np.linspace(10, 140, 100)
+        better, worse = y + 2.0, y + np.where(np.arange(100) % 2, 12.0, -12.0)
+        result = bench.paired_bootstrap(y, better, worse, n=500)
+        self.assertLess(result["maeDiff95"][1], 0)
+        self.assertEqual(result["probAHasLowerMae"], 1.0)
+        self.assertEqual(result, bench.paired_bootstrap(y, better, worse, n=500))
+
     def test_missing_files_report_blocker(self):
         with self.assertRaisesRegex(FileNotFoundError, "test_FD001.txt"):
             bench.load_official_test(self.dir)

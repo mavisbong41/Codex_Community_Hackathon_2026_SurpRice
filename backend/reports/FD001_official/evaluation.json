@@ -1,0 +1,1180 @@
+{
+  "dataset": "NASA CMAPSS FD001 (simulated turbofan run-to-failure), official test split",
+  "source": {
+    "publisher": "NASA Prognostics Center of Excellence (PCoE) data repository",
+    "dataset": "Turbofan Engine Degradation Simulation Data Set (C-MAPSS), Saxena & Goebel 2008",
+    "url": "https://phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip",
+    "landingPage": "https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/",
+    "citation": "A. Saxena, K. Goebel, D. Simon, N. Eklund, 'Damage Propagation Modeling for Aircraft Engine Run-to-Failure Simulation', PHM 2008."
+  },
+  "provenance": {
+    "testFile": "NASA_PCoE_6_Turbofan_Engine_Degradation_Simulation_Data_Set.zip!6. Turbofan Engine Degradation Simulation Data Set/CMAPSSData.zip!test_FD001.txt",
+    "rulFile": "NASA_PCoE_6_Turbofan_Engine_Degradation_Simulation_Data_Set.zip!6. Turbofan Engine Degradation Simulation Data Set/CMAPSSData.zip!RUL_FD001.txt",
+    "testSha256": "3cda7109ce17bafb5443f2ac926cfcf88154b941b8c4cf95eb55d1ddd6f52851",
+    "rulSha256": "a19c8ec94931949d0485bdc35118206e9c81c4547b422efb9cf86f4ceddbceca",
+    "testRows": 13096,
+    "officialTrainSha256": "963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8",
+    "batch1TrainSha256": "963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8",
+    "officialTrainMatchesBatch1Training": true
+  },
+  "targetUnit": "cycles",
+  "protocol": "- One prediction per official test engine, made from the last 48 observed cycles (the training window).\n  Engines with fewer than 48 observed cycles use all of their cycles and are flagged and also reported\n  separately. Ground truth is ``RUL_FD001.txt``: remaining cycles after the last observed cycle.\n- Every model, preprocessing step and the RUL target cap is fitted or selected on the 100 training\n  engines only (Batch 1 engine-disjoint train/validation partitions). Test labels are read once, by\n  ``score_official_test``, after all models are fixed, and are never passed to fitting code.\n- Metrics use the uncapped official RUL labels. RUL is in cycles of a simulated turbofan, not hours of\n  a rice-mill machine.",
+  "testEngines": 100,
+  "testEnginesShorterThanWindow": 5,
+  "observedCycles": {
+    "min": 31,
+    "max": 303
+  },
+  "trueRul": {
+    "min": 7,
+    "max": 145,
+    "mean": 75.52
+  },
+  "training": {
+    "batch1Windows": 4154,
+    "batch1Engines": 78,
+    "allWindows": 5347,
+    "allEngines": 100,
+    "batch1InternalTestEnginesUnused": 22
+  },
+  "seed": 17,
+  "savedArtifactMatchesBatch1Refit": true,
+  "capSelection": {
+    "Ridge baseline": {
+      "selectedCap": null,
+      "criterion": "lowest validation RMSE vs uncapped RUL",
+      "trials": [
+        {
+          "cap": null,
+          "mae": 30.3378,
+          "rmse": 40.5304,
+          "r2": 0.5517,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -1.84,
+              "mae": 16.95
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -23.23,
+              "mae": 25.15
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -27.97,
+              "mae": 29.16
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -17.69,
+              "mae": 25.66
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": -0.62,
+              "mae": 19.17
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 15.29,
+              "mae": 24.69
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 72.97,
+              "mae": 73.17
+            }
+          ]
+        },
+        {
+          "cap": 100,
+          "mae": 31.0373,
+          "rmse": 47.0597,
+          "r2": 0.3956,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -9.42,
+              "mae": 12.09
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -14.97,
+              "mae": 16.22
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -9.25,
+              "mae": 13.3
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": 6.49,
+              "mae": 14.72
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 26.89,
+              "mae": 27.49
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 46.09,
+              "mae": 46.09
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 105.16,
+              "mae": 105.16
+            }
+          ]
+        },
+        {
+          "cap": 115,
+          "mae": 29.8989,
+          "rmse": 44.246,
+          "r2": 0.4657,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -8.33,
+              "mae": 12.86
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -17.67,
+              "mae": 18.9
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -14.45,
+              "mae": 17.18
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -0.01,
+              "mae": 15.59
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 19.66,
+              "mae": 22.02
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 38.03,
+              "mae": 38.37
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 96.84,
+              "mae": 96.84
+            }
+          ]
+        },
+        {
+          "cap": 125,
+          "mae": 29.5239,
+          "rmse": 43.0181,
+          "r2": 0.495,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -7.51,
+              "mae": 13.4
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -18.99,
+              "mae": 20.27
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -17.17,
+              "mae": 19.39
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -3.47,
+              "mae": 16.93
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 15.74,
+              "mae": 19.56
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 33.64,
+              "mae": 34.42
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 92.33,
+              "mae": 92.33
+            }
+          ]
+        },
+        {
+          "cap": 135,
+          "mae": 29.4154,
+          "rmse": 42.1793,
+          "r2": 0.5145,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -6.69,
+              "mae": 13.95
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -19.98,
+              "mae": 21.34
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -19.35,
+              "mae": 21.27
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -6.28,
+              "mae": 18.37
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 12.48,
+              "mae": 18.32
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 30.01,
+              "mae": 31.63
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 88.59,
+              "mae": 88.59
+            }
+          ]
+        },
+        {
+          "cap": 150,
+          "mae": 29.4715,
+          "rmse": 41.435,
+          "r2": 0.5315,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -5.53,
+              "mae": 14.7
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -20.98,
+              "mae": 22.47
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -21.76,
+              "mae": 23.44
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -9.46,
+              "mae": 20.23
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 8.74,
+              "mae": 17.92
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 25.85,
+              "mae": 28.71
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 84.31,
+              "mae": 84.31
+            }
+          ]
+        }
+      ]
+    },
+    "GradientBoostingRegressor": {
+      "selectedCap": null,
+      "criterion": "lowest validation RMSE vs uncapped RUL",
+      "trials": [
+        {
+          "cap": null,
+          "mae": 26.8823,
+          "rmse": 37.0164,
+          "r2": 0.6261,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -8.37,
+              "mae": 9.33
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -14.61,
+              "mae": 18.81
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -19.9,
+              "mae": 25.69
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -13.44,
+              "mae": 27.23
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 3.49,
+              "mae": 21.74
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 19.74,
+              "mae": 27.99
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 62.58,
+              "mae": 62.81
+            }
+          ]
+        },
+        {
+          "cap": 100,
+          "mae": 29.8614,
+          "rmse": 46.7021,
+          "r2": 0.4048,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -6.89,
+              "mae": 8.25
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -11.1,
+              "mae": 16.26
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -9.57,
+              "mae": 14.68
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": 4.77,
+              "mae": 12.28
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 24.86,
+              "mae": 24.86
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 45.38,
+              "mae": 45.38
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 104.99,
+              "mae": 104.99
+            }
+          ]
+        },
+        {
+          "cap": 115,
+          "mae": 28.5603,
+          "rmse": 43.8812,
+          "r2": 0.4745,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -7.15,
+              "mae": 8.34
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -12.05,
+              "mae": 16.88
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -12.51,
+              "mae": 17.9
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -0.94,
+              "mae": 15.95
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 18.0,
+              "mae": 19.79
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 36.98,
+              "mae": 36.98
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 96.53,
+              "mae": 96.53
+            }
+          ]
+        },
+        {
+          "cap": 125,
+          "mae": 28.1188,
+          "rmse": 42.2879,
+          "r2": 0.512,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -7.42,
+              "mae": 8.59
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -12.69,
+              "mae": 17.37
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -14.27,
+              "mae": 19.72
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -4.39,
+              "mae": 18.44
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 13.89,
+              "mae": 18.74
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 32.95,
+              "mae": 32.95
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 91.0,
+              "mae": 91.0
+            }
+          ]
+        },
+        {
+          "cap": 135,
+          "mae": 27.8496,
+          "rmse": 41.3824,
+          "r2": 0.5327,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -7.52,
+              "mae": 8.59
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -13.08,
+              "mae": 17.76
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -15.57,
+              "mae": 20.86
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -6.42,
+              "mae": 20.29
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 11.18,
+              "mae": 18.92
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 29.82,
+              "mae": 29.89
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 87.03,
+              "mae": 87.03
+            }
+          ]
+        },
+        {
+          "cap": 150,
+          "mae": 27.4684,
+          "rmse": 39.8847,
+          "r2": 0.5659,
+          "biasByBin": [
+            {
+              "bin": "0-25",
+              "n": 134,
+              "meanResidual": -7.7,
+              "mae": 8.7
+            },
+            {
+              "bin": "25-50",
+              "n": 131,
+              "meanResidual": -14.07,
+              "mae": 18.34
+            },
+            {
+              "bin": "50-75",
+              "n": 135,
+              "meanResidual": -16.73,
+              "mae": 22.09
+            },
+            {
+              "bin": "75-100",
+              "n": 124,
+              "meanResidual": -8.65,
+              "mae": 22.13
+            },
+            {
+              "bin": "100-125",
+              "n": 92,
+              "meanResidual": 8.33,
+              "mae": 19.52
+            },
+            {
+              "bin": "125-150",
+              "n": 76,
+              "meanResidual": 26.48,
+              "mae": 27.44
+            },
+            {
+              "bin": "150-max",
+              "n": 109,
+              "meanResidual": 80.97,
+              "mae": 80.97
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "officialTest": {
+    "Median baseline (Batch 1 partition, uncapped)": {
+      "mae": 36.32,
+      "rmse": 41.7011,
+      "r2": -0.007,
+      "nasaScore": 16272.9,
+      "meanResidual": -3.48,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -64.47,
+          "mae": 64.47
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -45.27,
+          "mae": 45.27
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -20.38,
+          "mae": 20.38
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": 10.74,
+          "mae": 10.91
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": 33.91,
+          "mae": 33.91
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 55.73,
+          "mae": 55.73
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 36.1789,
+        "rmse": 41.7399,
+        "r2": -0.0191
+      },
+      "shortEngines": {
+        "mae": 39.0,
+        "rmse": 40.9561,
+        "r2": -9.7251
+      }
+    },
+    "Median baseline (all 100 training engines, uncapped)": {
+      "mae": 36.22,
+      "rmse": 41.7964,
+      "r2": -0.0116,
+      "nasaScore": 17765.8,
+      "meanResidual": -4.48,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -65.47,
+          "mae": 65.47
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -46.27,
+          "mae": 46.27
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -21.38,
+          "mae": 21.38
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": 9.74,
+          "mae": 10.09
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": 32.91,
+          "mae": 32.91
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 54.73,
+          "mae": 54.73
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 36.1263,
+        "rmse": 41.8886,
+        "r2": -0.0264
+      },
+      "shortEngines": {
+        "mae": 38.0,
+        "rmse": 40.005,
+        "r2": -9.2327
+      }
+    },
+    "Ridge baseline (Batch 1 partition, uncapped)": {
+      "mae": 22.4077,
+      "rmse": 27.7835,
+      "r2": 0.553,
+      "nasaScore": 4252.5,
+      "meanResidual": -11.04,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -9.9,
+          "mae": 22.81
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -24.07,
+          "mae": 29.47
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -27.38,
+          "mae": 28.95
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": -17.28,
+          "mae": 23.29
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": -4.21,
+          "mae": 13.96
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 18.13,
+          "mae": 22.73
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 22.8495,
+        "rmse": 28.2814,
+        "r2": 0.5321
+      },
+      "shortEngines": {
+        "mae": 14.0136,
+        "rmse": 15.5447,
+        "r2": -0.545
+      }
+    },
+    "Ridge baseline (all 100 training engines, uncapped)": {
+      "mae": 21.715,
+      "rmse": 27.0012,
+      "r2": 0.5778,
+      "nasaScore": 3601.0,
+      "meanResidual": -9.9,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -9.01,
+          "mae": 22.0
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -22.99,
+          "mae": 28.47
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -26.68,
+          "mae": 28.12
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": -15.84,
+          "mae": 22.17
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": -2.86,
+          "mae": 13.72
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 19.2,
+          "mae": 22.66
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 22.1703,
+        "rmse": 27.4957,
+        "r2": 0.5578
+      },
+      "shortEngines": {
+        "mae": 13.0642,
+        "rmse": 14.7297,
+        "r2": -0.3872
+      }
+    },
+    "Ridge baseline (all 100 training engines, cap 125, sensitivity only)": {
+      "mae": 19.2411,
+      "rmse": 23.8112,
+      "r2": 0.6717,
+      "nasaScore": 1420.1,
+      "meanResidual": 0.29,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -11.21,
+          "mae": 18.75
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -18.64,
+          "mae": 23.05
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -17.47,
+          "mae": 19.46
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": -1.21,
+          "mae": 13.0
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": 13.4,
+          "mae": 16.03
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 35.79,
+          "mae": 35.79
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 19.4287,
+        "rmse": 24.0271,
+        "r2": 0.6623
+      },
+      "shortEngines": {
+        "mae": 15.6763,
+        "rmse": 19.256,
+        "r2": -1.3708
+      }
+    },
+    "GradientBoostingRegressor (Batch 1 partition, uncapped)": {
+      "mae": 21.4661,
+      "rmse": 28.5092,
+      "r2": 0.5293,
+      "nasaScore": 11740.7,
+      "meanResidual": -10.86,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -14.68,
+          "mae": 15.44
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -21.0,
+          "mae": 25.69
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -21.69,
+          "mae": 24.2
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": -15.16,
+          "mae": 25.64
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": -7.88,
+          "mae": 17.81
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 21.42,
+          "mae": 23.35
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 22.0157,
+        "rmse": 29.0212,
+        "r2": 0.5073
+      },
+      "shortEngines": {
+        "mae": 11.0239,
+        "rmse": 15.9116,
+        "r2": -0.6188
+      }
+    },
+    "GradientBoostingRegressor (all 100 training engines, uncapped)": {
+      "mae": 20.8373,
+      "rmse": 28.0683,
+      "r2": 0.5438,
+      "nasaScore": 19496.1,
+      "meanResidual": -9.61,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -13.72,
+          "mae": 14.64
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -17.9,
+          "mae": 22.91
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -22.71,
+          "mae": 25.66
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": -12.43,
+          "mae": 23.73
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": -6.8,
+          "mae": 17.48
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 21.31,
+          "mae": 24.73
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 21.4398,
+        "rmse": 28.6637,
+        "r2": 0.5194
+      },
+      "shortEngines": {
+        "mae": 9.3905,
+        "rmse": 12.0871,
+        "r2": 0.0659
+      }
+    },
+    "GradientBoostingRegressor (all 100 training engines, cap 125, sensitivity only)": {
+      "mae": 17.3152,
+      "rmse": 22.4543,
+      "r2": 0.708,
+      "nasaScore": 1243.8,
+      "meanResidual": -0.35,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -10.64,
+          "mae": 11.93
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -16.57,
+          "mae": 21.28
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -16.86,
+          "mae": 19.55
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": -1.92,
+          "mae": 15.5
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": 9.39,
+          "mae": 11.47
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 36.02,
+          "mae": 36.02
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 17.4184,
+        "rmse": 22.7184,
+        "r2": 0.6981
+      },
+      "shortEngines": {
+        "mae": 15.3543,
+        "rmse": 16.6606,
+        "r2": -0.7748
+      }
+    },
+    "Saved Batch 1 artifact (GradientBoostingRegressor)": {
+      "mae": 21.4661,
+      "rmse": 28.5092,
+      "r2": 0.5293,
+      "nasaScore": 11740.7,
+      "meanResidual": -10.86,
+      "biasByBin": [
+        {
+          "bin": "0-25",
+          "n": 19,
+          "meanResidual": -14.68,
+          "mae": 15.44
+        },
+        {
+          "bin": "25-50",
+          "n": 11,
+          "meanResidual": -21.0,
+          "mae": 25.69
+        },
+        {
+          "bin": "50-75",
+          "n": 13,
+          "meanResidual": -21.69,
+          "mae": 24.2
+        },
+        {
+          "bin": "75-100",
+          "n": 23,
+          "meanResidual": -15.16,
+          "mae": 25.64
+        },
+        {
+          "bin": "100-125",
+          "n": 23,
+          "meanResidual": -7.88,
+          "mae": 17.81
+        },
+        {
+          "bin": "125-150",
+          "n": 11,
+          "meanResidual": 21.42,
+          "mae": 23.35
+        }
+      ],
+      "fullWindowEngines": {
+        "mae": 22.0157,
+        "rmse": 29.0212,
+        "r2": 0.5073
+      },
+      "shortEngines": {
+        "mae": 11.0239,
+        "rmse": 15.9116,
+        "r2": -0.6188
+      }
+    }
+  },
+  "gbrMinusRidge": {
+    "Batch 1 partition, uncapped": {
+      "maeDiff95": [
+        -3.43,
+        1.49
+      ],
+      "rmseDiff95": [
+        -2.07,
+        3.43
+      ],
+      "resamples": 5000,
+      "probAHasLowerMae": 0.773
+    },
+    "all 100 training engines, uncapped": {
+      "maeDiff95": [
+        -3.4,
+        1.55
+      ],
+      "rmseDiff95": [
+        -2.25,
+        4.19
+      ],
+      "resamples": 5000,
+      "probAHasLowerMae": 0.759
+    }
+  },
+  "limitation": "FD001 is simulated turbofan data mapped to illustrative factory-style channels. These metrics measure benchmark performance in cycles; they do not establish rice-factory accuracy and are not comparable to the hour-based synthetic dashboard model."
+}
