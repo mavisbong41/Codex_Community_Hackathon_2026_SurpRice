@@ -92,6 +92,12 @@ class BearingFeatureTests(unittest.TestCase):
         self.assertEqual(bearing.model_vector(rows[:20]), early)  # unaffected by later rows existing elsewhere
         self.assertEqual(bearing.model_vector(list(reversed(rows[:20]))), early)
 
+    def test_excluded_recording_leaves_gap_without_shifting_labels(self):
+        rows = [row for row in fixture_history(16) if row["sequence"] != 13]
+        _, y, minutes = bearing_matrix(rows, total=16)
+        self.assertEqual(list(y), [6.0, 5.0, 4.0, 2.0, 1.0, 0.0])
+        self.assertEqual(list(minutes), [9, 10, 11, 13, 14, 15])
+
     def test_bearing_matrix_labels_remaining_minutes(self):
         rows = fixture_history(14)
         x, y, minutes = bearing_matrix(rows)

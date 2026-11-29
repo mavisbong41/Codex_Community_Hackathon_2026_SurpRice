@@ -67,6 +67,15 @@ TABLE3 = {
 }
 
 
+# Recordings that could not be extracted intact. Each one is re-checked: it must still fail validation,
+# otherwise the run stops. Excluded recordings are skipped (never interpolated or replaced) and listed in
+# the report; labels use each recording's own sequence number, so a gap does not shift any label.
+UNREADABLE = {
+    ("Bearing3_4", 1105): "Last file of RAR volume 5, continued in volume 6. libarchive (Windows tar 3.8.9) could "
+                          "not cross the part05/part06 boundary; only ~3,616 of 32,768 rows were written, then NUL bytes.",
+}
+
+
 class AgeBaseline:
     """RUL = median training-bearing life minus elapsed minutes (a reliability-style baseline)."""
 
@@ -129,24 +138,39 @@ def extract(data: Path) -> dict:
                 raise ValueError(f"{name}: recordings are not numbered 1..N contiguously")
             if len(files) != TABLE3[name][1]:
                 raise ValueError(f"{name}: {len(files)} recordings, Table 3 says {TABLE3[name][1]}")
-            rows = list(pool.map(_file_features, [(str(p), int(p.stem)) for p in files], chunksize=8))
+            excluded = sorted(seq for (bearing_name, seq) in UNREADABLE if bearing_name == name)
+            for seq in excluded:
+                try:
+                    _file_features((str(path / f"{seq}.csv"), seq))
+                except ValueError:
+                    continue
+                raise RuntimeError(f"{name}/{seq}.csv is listed as unreadable but now validates; remove it from UNREADABLE")
+            usable = [(str(p), int(p.stem)) for p in files if int(p.stem) not in excluded]
+            rows = list(pool.map(_file_features, usable, chunksize=8))
             manifest = hashlib.sha256("".join(r.pop("sha256") for r in rows).encode()).hexdigest()
             out[name] = {"condition": TABLE3[name][0], "records": rows, "manifestSha256": manifest,
-                         "folder": str(path.relative_to(data))}
+                         "folder": str(path.relative_to(data)), "totalRecordings": len(files),
+                         "excludedRecordings": {str(seq): UNREADABLE[(name, seq)] for seq in excluded}}
             print(f"{name}: {len(rows)} recordings", flush=True)
     CACHE.write_text(json.dumps(out), encoding="utf-8")
     return out
 
 
-def bearing_matrix(rows: list[dict]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Model vectors for recordings BASELINE_RECORDS..N using only past recordings, with RUL labels."""
-    n = len(rows)
+def bearing_matrix(rows: list[dict], total: int | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Model vectors from the BASELINE_RECORDS-th usable recording on, using only past recordings.
+
+    RUL label = total recordings - this recording's sequence number (the last recording is the failure
+    endpoint), so an excluded recording leaves a gap but never shifts labels.
+    """
+    rows = sorted(rows, key=lambda row: row["sequence"])
+    n = total or rows[-1]["sequence"]
     xs, ys, minutes = [], [], []
-    for k in range(bearing.BASELINE_RECORDS, n + 1):
+    for k in range(bearing.BASELINE_RECORDS, len(rows) + 1):
         vector = bearing.model_vector(rows[:k])
+        sequence = rows[k - 1]["sequence"]
         xs.append([vector[name] for name in bearing.MODEL_FEATURES])
-        ys.append(float(n - k))
-        minutes.append(k - 1)
+        ys.append(float(n - sequence))
+        minutes.append(sequence - 1)
     return np.array(xs), np.array(ys), np.array(minutes)
 
 
@@ -182,8 +206,8 @@ def first_alert(pred: np.ndarray, x: np.ndarray, minutes: np.ndarray, life_ref: 
 
 
 def evaluate(features: dict) -> dict:
-    mats = {name: bearing_matrix(item["records"]) for name, item in features.items()}
-    lives = {name: len(item["records"]) for name, item in features.items()}
+    mats = {name: bearing_matrix(item["records"], item["totalRecordings"]) for name, item in features.items()}
+    lives = {name: item["totalRecordings"] for name, item in features.items()}
     by_condition = {c: [n for n in TABLE3 if TABLE3[n][0] == c] for c in (1, 2, 3)}
 
     within, pooled_true, pooled_pred = {}, [], []
@@ -243,8 +267,8 @@ def train_application_model(features: dict) -> dict:
     import joblib
 
     train = [n for n in TABLE3 if TABLE3[n][0] == 1 and n != REPLAY_BEARING]
-    mats = {name: bearing_matrix(features[name]["records"]) for name in train}
-    lives = {name: len(features[name]["records"]) for name in train}
+    mats = {name: bearing_matrix(features[name]["records"], features[name]["totalRecordings"]) for name in train}
+    lives = {name: features[name]["totalRecordings"] for name in train}
     chosen, table = select(train, mats, lives)
     x = np.vstack([mats[b][0] for b in train])
     y = np.concatenate([mats[b][1] for b in train])
@@ -274,7 +298,7 @@ def main() -> None:
                         "recordIntervalMinutes": bearing.RECORD_INTERVAL_MINUTES, "unit": bearing.UNIT,
                         "channels": list(bearing.CHANNELS), "sensor": "PCB 352C33 accelerometers"},
         "operatingConditions": bearing.OPERATING_CONDITIONS,
-        "bearings": {n: {"condition": f["condition"], "recordings": len(f["records"]), "failure": TABLE3[n][2],
+        "bearings": {n: {"condition": f["condition"], "recordings": f["totalRecordings"], "usableRecordings": len(f["records"]), "excludedRecordings": f["excludedRecordings"], "failure": TABLE3[n][2],
                          "manifestSha256": f["manifestSha256"]} for n, f in features.items()},
         "rulUnit": bearing.RUL_UNIT, "features": bearing.MODEL_FEATURES, "baselineRecords": bearing.BASELINE_RECORDS,
         "protocol": __doc__.split("Protocol (fixed before results were seen):")[1].strip(),
@@ -294,8 +318,8 @@ def write_plots(report: dict, features: dict) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    mats = {name: bearing_matrix(item["records"]) for name, item in features.items()}
-    lives = {name: len(item["records"]) for name, item in features.items()}
+    mats = {name: bearing_matrix(item["records"], item["totalRecordings"]) for name, item in features.items()}
+    lives = {name: item["totalRecordings"] for name, item in features.items()}
     fig, axes = plt.subplots(3, 5, figsize=(22, 12), constrained_layout=True)
     for ax, name in zip(axes.flat, TABLE3):
         item = report["withinCondition"][name]
