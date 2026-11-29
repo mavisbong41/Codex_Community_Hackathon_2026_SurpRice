@@ -91,6 +91,18 @@ class BenchmarkFd001Tests(unittest.TestCase):
         self.assertLess(source.index("select_caps("), source.index("load_official_test("))
         self.assertLess(source.index("fit_models("), source.index("load_official_test("))
 
+    def test_fit_models_builds_every_variant_from_training_data(self):
+        rng = np.random.default_rng(0)
+        groups = np.repeat(np.arange(12), 20)
+        y = np.tile(np.arange(300, 0, -15, dtype=float), 12)
+        x = np.column_stack([y / 100 + rng.normal(0, 0.1, len(y)), rng.normal(size=(len(y), 2))])
+        models, info = bench.fit_models(x, y, groups, {"GradientBoostingRegressor": {"selectedCap": None}})
+        self.assertIn("GradientBoostingRegressor (all 100 training engines, cap 125, sensitivity only)", models)
+        self.assertIn("Ridge baseline (Batch 1 partition, uncapped)", models)
+        self.assertEqual(info["allWindows"], len(y))
+        capped = models["GradientBoostingRegressor (all 100 training engines, cap 125, sensitivity only)"]
+        self.assertLessEqual(capped.predict(x).max(), 125.5)
+
     def test_missing_files_report_blocker(self):
         with self.assertRaisesRegex(FileNotFoundError, "test_FD001.txt"):
             bench.load_official_test(self.dir)

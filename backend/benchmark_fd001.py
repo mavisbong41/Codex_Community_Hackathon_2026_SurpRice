@@ -43,7 +43,9 @@ DEFAULT_DATA = ROOT / "backend" / "data" / "cmapss_official"
 REPORT_DIR = ROOT / "backend" / "reports" / "FD001_official"
 # SHA-256 of the train_FD001.txt used in Batch 1 (mirror copy, cross-checked against a second mirror).
 BATCH1_TRAIN_SHA256 = "963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8"
-CAP_CANDIDATES =(None, 100, 115, 125, 135, 150)
+CAP_CANDIDATES = (None, 100, 115, 125, 135, 150)
+# Common piecewise-linear RUL convention in CMAPSS literature; evaluated as a labelled sensitivity check.
+SENSITIVITY_CAP = 125
 RUL_BINS = ((0, 25), (25, 50), (50, 75), (75, 100), (100, 125), (125, 150), (150, 10_000))
 OFFICIAL_SOURCE = {
     "publisher": "NASA Prognostics Center of Excellence (PCoE) data repository",
