@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000/api";
+const API_BASE = import.meta.env?.VITE_API_BASE || "http://127.0.0.1:8000/api";
 
 export async function fetchDashboard(assetId, { signal } = {}) {
   const response = await fetch(`${API_BASE}/dashboard/${assetId}`, { signal });
@@ -29,13 +29,49 @@ export async function postTelemetry(machineId, payload) {
 }
 
 export async function scheduleMaintenance(machineId, payload = {}) {
-  const response = await fetch(`${API_BASE}/maintenance/${machineId}/schedule`, {
+  return maintenanceRequest(`/maintenance/${encodeURIComponent(machineId)}/schedule`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+}
+
+function errorDetail(detail) {
+  if (typeof detail === 'string') return detail;
+  // FastAPI request-validation errors arrive as a list of { loc, msg } objects.
+  if (Array.isArray(detail)) return detail.map(item => item?.msg || String(item)).join('; ');
+  return '';
+}
+
+async function maintenanceRequest(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, options);
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    throw new Error('Maintenance API is unreachable. Check that the backend is running.', { cause: err });
+  }
   if (!response.ok) {
-    throw new Error(`Maintenance API failed: ${response.status}`);
+    const body = await response.json().catch(() => ({}));
+    throw new Error(errorDetail(body.detail) || `Maintenance API failed: ${response.status}`);
   }
   return response.json();
+}
+
+export function fetchMaintenanceOverview({ signal } = {}) {
+  return maintenanceRequest('/maintenance/overview', { signal });
+}
+
+export function rescheduleMaintenance(actionId, scheduledFor) {
+  return maintenanceRequest(`/maintenance/actions/${encodeURIComponent(actionId)}/reschedule`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scheduledFor }),
+  });
+}
+
+export function completeMaintenance(actionId, note = '') {
+  return maintenanceRequest(`/maintenance/actions/${encodeURIComponent(actionId)}/complete`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note }),
+  });
 }
