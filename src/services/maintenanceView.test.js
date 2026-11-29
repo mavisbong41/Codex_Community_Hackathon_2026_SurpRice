@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  actionsToCsv, countCritical, dateLabel, historyEventLabel, historyFor, plannedFor,
+  actionsToCsv, countCritical, dateLabel, healthLabel, historyEventLabel, historyFor, plannedFor,
   scheduleMode, todayIso, visibleMachines,
 } from './maintenanceView.js';
 
@@ -48,6 +48,12 @@ test('dates and lifecycle events render without timezone shifts', () => {
   assert.equal(historyEventLabel({ type: 'scheduled', at: 'T1', scheduledFor: '2026-12-05' }), 'T1: scheduled for 2026-12-05');
   assert.equal(historyEventLabel({ type: 'rescheduled', at: 'T2', from: '2026-12-05', to: '2026-12-07' }), 'T2: rescheduled from 2026-12-05 to 2026-12-07');
   assert.equal(historyEventLabel({ type: 'completed', at: 'T3', note: 'Bearing replaced' }), 'T3: completed · Bearing replaced');
+});
+
+test('health label combines prediction state with assessment score', () => {
+  assert.equal(healthLabel({ prediction: { state: 'Watch', healthScore: 81 }, health: { status: 'warning', healthScore: 81 } }), 'Watch · 81/100');
+  assert.equal(healthLabel({ prediction: { state: 'Uncalibrated', healthScore: null }, health: { healthScore: null } }), 'Uncalibrated · score N/A');
+  assert.equal(healthLabel({}), 'Unavailable · score N/A');
 });
 
 test('CSV export keeps RUL unit and basis and escapes quotes', () => {

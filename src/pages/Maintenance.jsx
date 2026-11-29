@@ -5,7 +5,7 @@ import GlassCard from '../components/ui/GlassCard';
 import { T } from '../styles/theme';
 import { completeMaintenance, fetchMaintenanceOverview, rescheduleMaintenance, scheduleMaintenance } from '../services/backendApi';
 import { formatRul, rulBasisLabel } from '../services/rulUnits';
-import { actionsToCsv, countCritical, dateLabel, historyEventLabel, historyFor, plannedFor, scheduleMode, todayIso, visibleMachines } from '../services/maintenanceView';
+import { actionsToCsv, countCritical, dateLabel, healthLabel, historyEventLabel, historyFor, plannedFor, scheduleMode, todayIso, visibleMachines } from '../services/maintenanceView';
 
 const Page = styled.div`display:flex;flex-direction:column;gap:16px;width:100%;`;
 const Cards = styled.div`display:grid;grid-template-columns:repeat(3,1fr);gap:16px;@media(max-width:800px){grid-template-columns:1fr;}`;
@@ -93,9 +93,9 @@ export default function Maintenance({ mId }) {
           <Heading>📅 Next Scheduled</Heading>
           <Value $color={selected.recommendation.priority === 'critical' ? T.danger : T.text}>{dateLabel(planned?.scheduledFor)}</Value>
           <Sub>Remaining useful life: {formatRul(selected.prediction)} · {rulBasisLabel(selected.prediction?.rulBasis)}</Sub>
-          <Sub>Health: {selected.health?.state || selected.prediction?.state || 'Unavailable'}{selected.health?.healthScore != null ? ` · ${selected.health.healthScore}/100` : ''}</Sub>
+          <Sub>Health: {healthLabel(selected)}</Sub>
           <Notice style={{ marginTop: 16 }}><strong>Prediction-based recommendation</strong><div>{selected.recommendation.summary}</div></Notice>
-          <Heading style={{ marginTop: 16 }}>{planned ? '📅 Reschedule maintenance' : '✅ Confirm maintenance plan'}</Heading>
+          <Heading style={{ marginTop: 16 }}>{{ reschedule: '📅 Reschedule maintenance', schedule: '✅ Confirm maintenance plan', review: '🔎 Manual review required' }[mode]}</Heading>
           {mode !== 'review' ? <>
             <Sub>{planned?.action || `Inspect ${selected.name} based on its RUL forecast`}</Sub>
             <Input type="date" aria-label="Maintenance date" min={todayIso()} value={date} onChange={event => setDate(event.target.value)} />
@@ -129,7 +129,7 @@ export default function Maintenance({ mId }) {
     {!visible.length ? <Notice>No machines available for this view.</Notice> : <TableCard><Table><thead><tr><Th>Machine</Th><Th>Urgency</Th><Th>Next Scheduled</Th><Th>RUL / Health</Th><Th>Recommendation</Th><Th>Actions</Th></tr></thead><tbody>
       {visible.map(machine => {
         const planned = plannedFor(actions, machine.id);
-        return <tr key={machine.id}><Td>{machine.name}</Td><Td><Badge $tone={machine.recommendation.priority}>{priorityLabel[machine.recommendation.priority] || machine.recommendation.priority}</Badge></Td><Td>{dateLabel(planned?.scheduledFor)}</Td><Td>{formatRul(machine.prediction)}<Sub>{machine.health?.state || 'Unavailable'}</Sub></Td><Td style={{ maxWidth: 220, color: T.sub }}>{machine.recommendation.summary}</Td><Td><Button onClick={() => navigate(`/${machine.id}/maintenance`)}>{planned ? 'Manage plan' : machine.recommendation.canSchedule ? 'Schedule' : 'Review'}</Button></Td></tr>;
+        return <tr key={machine.id}><Td>{machine.name}</Td><Td><Badge $tone={machine.recommendation.priority}>{priorityLabel[machine.recommendation.priority] || machine.recommendation.priority}</Badge></Td><Td>{dateLabel(planned?.scheduledFor)}</Td><Td>{formatRul(machine.prediction)}<Sub>{healthLabel(machine)}</Sub></Td><Td style={{ maxWidth: 220, color: T.sub }}>{machine.recommendation.summary}</Td><Td><Button onClick={() => navigate(`/${machine.id}/maintenance`)}>{planned ? 'Manage plan' : machine.recommendation.canSchedule ? 'Schedule' : 'Review'}</Button></Td></tr>;
       })}
     </tbody></Table></TableCard>}
   </Page>;

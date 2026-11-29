@@ -19,6 +19,14 @@ export function countCritical(machines) {
   return (machines || []).filter(machine => machine.recommendation?.priority === 'critical').length;
 }
 
+// The health assessment carries the score; the prediction carries the state. Cycle-based predictions
+// have no calibrated score, so the score is shown as N/A rather than inferred.
+export function healthLabel(machine) {
+  const state = machine?.prediction?.state || 'Unavailable';
+  const score = machine?.health?.healthScore ?? machine?.prediction?.healthScore;
+  return `${state} · ${score == null ? 'score N/A' : `${score}/100`}`;
+}
+
 // Date-only values from the API (YYYY-MM-DD) are rendered at local noon to avoid timezone day shifts.
 export function dateLabel(value) {
   if (!value) return 'Not scheduled';
