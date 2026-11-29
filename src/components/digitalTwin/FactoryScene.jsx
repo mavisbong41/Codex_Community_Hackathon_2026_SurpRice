@@ -14,6 +14,7 @@ import { SkeletonUtils } from 'three-stdlib';
 import styled from 'styled-components';
 import { MOCK_HEALTH_DATA } from '../../data/MockMachineData';
 import { getPredictiveState } from '../../data/predictiveMaintenanceData';
+import { formatRul, rulBasisLabel } from '../../services/rulUnits';
 
 const MODEL_URL = '/models/factory_line.glb';
 const LANE_SPACING = 4.6;
@@ -782,7 +783,7 @@ function TelemetryPanel({ selected }) {
   if (!selected) return null;
   const telemetry = MOCK_HEALTH_DATA[selected.id] || MOCK_HEALTH_DATA.overall;
   const predictive = getPredictiveState(selected.id);
-  const statusWarn = telemetry.status !== 'normal' || predictive.rulHours < 120;
+  const statusWarn = telemetry.status !== 'normal' || (predictive.rulUnit === 'hours' && predictive.rulValue < 120);
 
   return (
     <DetailPanel>
@@ -795,7 +796,7 @@ function TelemetryPanel({ selected }) {
         </DetailMetric>
         <DetailMetric>
           <MetricLabel>RUL</MetricLabel>
-          <MetricValue $warn={predictive.rulHours < 120}>{predictive.rulHours}h</MetricValue>
+          <MetricValue $warn={predictive.rulUnit === 'hours' && predictive.rulValue < 120}>{formatRul(predictive)}</MetricValue>
         </DetailMetric>
         <DetailMetric>
           <MetricLabel>Temp</MetricLabel>
@@ -807,7 +808,7 @@ function TelemetryPanel({ selected }) {
         </DetailMetric>
       </DetailGrid>
       <div style={{ marginTop: 11, color: '#64748b', fontSize: '.68rem', lineHeight: 1.45 }}>
-        {predictive.reason}
+        {predictive.reason} {rulBasisLabel(predictive.rulBasis)}.
       </div>
     </DetailPanel>
   );

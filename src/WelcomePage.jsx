@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import LightweightFactoryTwin from './components/stage/LightweightFactoryTwin';
 import { fetchDashboard } from './services/backendApi';
+import { formatRul, formatRulMetric, rulBasisLabel } from './services/rulUnits';
 
 const fadeUp = keyframes`
   from { opacity: 0; transform: translateY(12px); }
@@ -518,7 +519,9 @@ const BootLine = styled.div`
 
 const fallback = {
   prediction: {
-    rulHours: 132,
+    rulValue: 132,
+    rulUnit: 'hours',
+    rulBasis: 'mock_demo',
     state: 'Watch',
     confidence: 84,
     modelVersion: 'local-fallback',
@@ -530,7 +533,7 @@ const fallback = {
   },
   modelReadiness: {
     model: 'GradientBoostingRegressor RUL model',
-    validation: { maeHours: 11.5, rmseHours: 15.9, r2: 0.96 },
+    validation: { mae: null, rmse: null, r2: null, unit: null },
   },
   asset: { healthScore: 78, status: 'warning' },
 };
@@ -557,7 +560,7 @@ export default function WelcomePage({ user, onLogout }) {
   const data = dashboard || fallback;
   const prediction = data.prediction || fallback.prediction;
   const model = data.modelReadiness || fallback.modelReadiness;
-  const health = data.asset?.healthScore || fallback.asset.healthScore;
+  const health = dashboard ? data.asset?.healthScore : fallback.asset.healthScore;
   const userName = useMemo(() => {
     if (!user || user.email === 'guest') return 'Review Guest';
     return (user.email.split('@')[0] || 'Operator')
@@ -567,7 +570,7 @@ export default function WelcomePage({ user, onLogout }) {
 
   const isLive = backendState === 'live';
   const isChecking = backendState === 'checking';
-  const stateTone = prediction.state === 'Impaired' ? '#dc2626' : prediction.state === 'Watch' ? '#d97706' : '#059669';
+  const stateTone = prediction.state === 'Impaired' ? '#dc2626' : prediction.state === 'Healthy' ? '#059669' : '#d97706';
 
   const pipeline = [
     ['Firestore DB', 'Firebase stores machine, telemetry, prediction, maintenance and model run collections.'],
@@ -580,7 +583,7 @@ export default function WelcomePage({ user, onLogout }) {
     ['Open Dashboard', 'View live RUL, health, telemetry charts and backend model metrics.', '/overall/dashboard'],
     ['Inspect Line 3', 'Jump to the highest-risk line and review palletizer degradation.', '/line3/dashboard'],
     ['Run Simulators', 'Use planning calculators honestly separated from the trained AI model.', '/overall/ai-prediction'],
-    ['Maintenance Schedule', 'Convert RUL forecast into planned maintenance actions.', '/overall/maintenance'],
+    ['Maintenance Schedule', 'Review RUL units before planning a maintenance action.', '/overall/maintenance'],
   ];
 
   return (
@@ -597,7 +600,7 @@ export default function WelcomePage({ user, onLogout }) {
         <StatusRail>
           <StatusPill><LiveDot /> {isLive ? 'Backend live' : isChecking ? 'Checking backend' : 'Local fallback'}</StatusPill>
           <StatusPill>{prediction.modelVersion || 'model pending'}</StatusPill>
-          <StatusPill $warn={prediction.state !== 'Healthy'}><LiveDot $warn={prediction.state !== 'Healthy'} /> RUL {prediction.rulHours}h · {prediction.state}</StatusPill>
+          <StatusPill $warn={prediction.state !== 'Healthy'}><LiveDot $warn={prediction.state !== 'Healthy'} /> RUL {formatRul(prediction)} · {prediction.state}</StatusPill>
           <StatusPill>Firebase · Telemetry · Predictions</StatusPill>
         </StatusRail>
         <UserBlock>
@@ -626,19 +629,19 @@ export default function WelcomePage({ user, onLogout }) {
           <KpiGrid>
             <Kpi $delay={0.04}>
               <KpiLabel>Factory Health</KpiLabel>
-              <KpiValue $tone={health < 70 ? '#d97706' : '#059669'}>{health}%</KpiValue>
+              <KpiValue $tone={health == null || health < 70 ? '#d97706' : '#059669'}>{health == null ? 'N/A' : `${health}%`}</KpiValue>
               <KpiSub>Aggregated from machine-level predictions.</KpiSub>
               <BootLine $tone={health < 70 ? '#d97706' : '#059669'} />
             </Kpi>
             <Kpi $delay={0.08}>
               <KpiLabel>RUL Forecast</KpiLabel>
-              <KpiValue $tone={stateTone}>{prediction.rulHours}h</KpiValue>
-              <KpiSub>Worst current asset drives factory risk.</KpiSub>
+              <KpiValue $tone={stateTone}>{formatRul(prediction)}</KpiValue>
+              <KpiSub>{rulBasisLabel(prediction.rulBasis)}</KpiSub>
               <BootLine $tone={stateTone} />
             </Kpi>
             <Kpi $delay={0.12}>
               <KpiLabel>Model Confidence</KpiLabel>
-              <KpiValue $tone="#1748c8">{prediction.confidence}%</KpiValue>
+              <KpiValue $tone="#1748c8">{prediction.confidence == null ? 'N/A' : `${prediction.confidence}%`}</KpiValue>
               <KpiSub>Derived from current telemetry quality.</KpiSub>
               <BootLine />
             </Kpi>
@@ -667,11 +670,11 @@ export default function WelcomePage({ user, onLogout }) {
                 <MetricRow>
                   <Metric>
                     <MetricLabel>MAE</MetricLabel>
-                    <MetricValue>{model.validation?.maeHours ?? '--'}h</MetricValue>
+                    <MetricValue>{formatRulMetric(model.validation?.mae, model.validation?.unit)}</MetricValue>
                   </Metric>
                   <Metric>
                     <MetricLabel>RMSE</MetricLabel>
-                    <MetricValue>{model.validation?.rmseHours ?? '--'}h</MetricValue>
+                    <MetricValue>{formatRulMetric(model.validation?.rmse, model.validation?.unit)}</MetricValue>
                   </Metric>
                   <Metric>
                     <MetricLabel>R2</MetricLabel>
@@ -712,7 +715,7 @@ export default function WelcomePage({ user, onLogout }) {
             </TwinStage>
             <TwinOverlay>
               <OverlayBadge>Telemetry mapped to assets</OverlayBadge>
-              <OverlayBadge $tone={stateTone}>Worst RUL {prediction.rulHours}h</OverlayBadge>
+              <OverlayBadge $tone={stateTone}>Worst RUL {formatRul(prediction)}</OverlayBadge>
               <OverlayBadge $tone="#059669">Backend {isLive ? 'connected' : 'optional'}</OverlayBadge>
             </TwinOverlay>
           </TwinCard>

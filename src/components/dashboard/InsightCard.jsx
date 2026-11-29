@@ -87,6 +87,8 @@ export function AIMaintenanceInsightCard({ status }) {
           <InsightTitle>
             {status === "emergency"
               ? "Critical anomaly pattern detected"
+              : status === "unrated"
+              ? "RUL unit requires manual review"
               : status === "warning"
               ? "Preventive maintenance recommended"
               : "System operating within normal threshold"}
@@ -95,6 +97,8 @@ export function AIMaintenanceInsightCard({ status }) {
           <InsightDesc>
             {status === "emergency"
               ? "Multiple risky spikes were detected across vibration and load readings. Immediate inspection is recommended to prevent unplanned shutdown."
+              : status === "unrated"
+              ? "Remaining cycles cannot be converted to hours without a validated operating-rate model. Review the machine before time-based scheduling."
               : status === "warning"
               ? "Rising thermal and vibration trends suggest component wear. Schedule inspection for bearings, alignment, or lubrication."
               : "All core metrics remain in acceptable range. Continue automated observation and standard maintenance cycle."}
@@ -140,21 +144,19 @@ export function PerformanceDistributionCard({ stats, healthScore }) {
           </ProgressTrack>
         </div>
 
-        <div>
-          <SmallSub style={{ marginTop: 0 }}>Health Confidence</SmallSub>
-          <ProgressTrack>
-            <ProgressFill
-              $v={healthScore}
-              $tone={
-                healthScore < 70
-                  ? "danger"
-                  : healthScore < 90
-                  ? "warning"
-                  : "success"
-              }
-            />
-          </ProgressTrack>
-        </div>
+        {healthScore == null ? (
+          <SmallSub>Health score unavailable for cycle-based predictions.</SmallSub>
+        ) : (
+          <div>
+            <SmallSub style={{ marginTop: 0 }}>Health Confidence</SmallSub>
+            <ProgressTrack>
+              <ProgressFill
+                $v={healthScore}
+                $tone={healthScore < 70 ? "danger" : healthScore < 90 ? "warning" : "success"}
+              />
+            </ProgressTrack>
+          </div>
+        )}
       </div>
     </GlassCard>
   );

@@ -23,6 +23,7 @@ export const STATUS_CONFIG = {
   warning:   { label: 'Warning',        color: T.warning, bg: 'rgba(217,119,6,0.08)',   border: 'rgba(217,119,6,0.25)'  },
   emergency: { label: 'Emergency Stop', color: T.danger,  bg: 'rgba(220,38,38,0.08)',   border: 'rgba(220,38,38,0.25)'  },
   offline:   { label: 'Offline',        color: T.muted,   bg: 'rgba(154,165,180,0.1)',  border: 'rgba(154,165,180,0.3)' },
+  unrated:   { label: 'Unit review',    color: T.warning, bg: 'rgba(217,119,6,0.08)',   border: 'rgba(217,119,6,0.25)'  },
 };
 
 export const STATUSES = ['normal', 'warning', 'emergency', 'offline'];

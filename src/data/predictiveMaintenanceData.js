@@ -1,10 +1,13 @@
 export const MODEL_READINESS = {
   model: 'Gradient Boosted RUL Regressor',
-  dataset: 'NASA CMAPSS-style turbofan degradation data adapted for SME machinery demo',
+  dataset: 'Static visual demo data, not model evaluation',
+  rulUnit: 'hours',
+  rulBasis: 'mock_demo',
   validation: {
-    maeHours: 18.6,
-    rmseHours: 27.4,
-    r2: 0.82,
+    mae: null,
+    rmse: null,
+    r2: null,
+    unit: null,
   },
   noiseHandling: [
     'Rolling median smoothing for vibration spikes',
@@ -219,10 +222,12 @@ const MACHINE_PREDICTIVE_STATE = {
 };
 
 export function getPredictiveState(mId) {
-  if (!mId || mId === 'overall') return PREDICTIVE_STATE.overall;
-  if (MACHINE_PREDICTIVE_STATE[mId]) return MACHINE_PREDICTIVE_STATE[mId];
-  if (mId.startsWith('line1')) return PREDICTIVE_STATE.line1;
-  if (mId.startsWith('line2')) return PREDICTIVE_STATE.line2;
-  if (mId.startsWith('line3')) return PREDICTIVE_STATE.line3;
-  return PREDICTIVE_STATE.overall;
+  let prediction;
+  if (!mId || mId === 'overall') prediction = PREDICTIVE_STATE.overall;
+  else if (MACHINE_PREDICTIVE_STATE[mId]) prediction = MACHINE_PREDICTIVE_STATE[mId];
+  else if (mId.startsWith('line1')) prediction = PREDICTIVE_STATE.line1;
+  else if (mId.startsWith('line2')) prediction = PREDICTIVE_STATE.line2;
+  else if (mId.startsWith('line3')) prediction = PREDICTIVE_STATE.line3;
+  else prediction = PREDICTIVE_STATE.overall;
+  return { ...prediction, rulValue: prediction.rulHours, rulUnit: 'hours', rulBasis: 'mock_demo' };
 }

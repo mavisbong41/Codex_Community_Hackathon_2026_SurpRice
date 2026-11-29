@@ -4,9 +4,10 @@
 
 - Completed: model inference now returns `rulValue`, `rulUnit`, and `rulBasis`; cycle estimates are not clamped or classified with hour thresholds. Unsupported artifact units fail closed.
 - Completed: Firestore prediction and maintenance records now carry RUL unit and basis; APIs return them. Mixed-unit aggregates do not compare numeric RUL. Cycle-based maintenance scheduling returns 422 before writing.
-- Remaining: update UI displays and documentation, run full tests and frontend build.
-- Latest verified commit: `4c4f1b0` (`fix(ml): preserve RUL units in model predictions`).
-- Tests at this checkpoint: 21 Python tests passed. Next: commit the persistence/API guard, then update the UI.
+- Completed: dashboard, welcome view, and static digital twin now label cycle/hour values and model basis without conversion; uncalibrated health and confidence show N/A. A pre-existing readiness-render crash was fixed so the dashboard can render these values.
+- Remaining: update documentation, run final tests and build.
+- Latest verified commits: `4c4f1b0` (model units), `69e8a1c` (Firestore/API and maintenance guard).
+- Tests at this checkpoint: 21 Python tests, 2 Node unit tests, ESLint, and Vite build passed. Next: commit the UI change, then document the contract.
 
 ## Completed
 

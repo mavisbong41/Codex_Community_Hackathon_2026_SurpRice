@@ -13,7 +13,8 @@ import {
   AIMaintenanceInsightCard,
   PerformanceDistributionCard,
 } from "./InsightCard";
-import { fetchDashboard, fetchImplementationReadiness } from "../../services/backendApi";
+import { fetchDashboard } from "../../services/backendApi";
+import { formatRul, formatRulMetric, rulBasisLabel } from "../../services/rulUnits";
 
 /* =========================
    Layout
@@ -545,6 +546,8 @@ function buildReadinessItems(implementation = FALLBACK_IMPLEMENTATION) {
 ];
 }
 
+const READINESS_ITEMS = buildReadinessItems();
+
 const ASSET_NAMES = {
   overall: "Overall Factory",
   line1: "Production Line 1",
@@ -661,6 +664,8 @@ export default function DashboardShell({ mId }) {
       ? "danger"
       : status === "warning"
       ? "warning"
+      : status === "unrated"
+      ? "warning"
       : "success";
 
   const latest = minuteRows[minuteRows.length - 1] || {};
@@ -687,12 +692,7 @@ export default function DashboardShell({ mId }) {
       </PageWrap>
     );
   }
-  const rulTone =
-    predictive.rulHours < 96
-      ? "danger"
-      : predictive.rulHours < 180
-      ? "warning"
-      : "success";
+  const rulTone = predictive.state === "Impaired" ? "danger" : predictive.state === "Healthy" ? "success" : "warning";
 
   const tempValues = minuteRows.map((r) => Number(r.temp));
   const vibValues = minuteRows.map((r) => Number(r.vibration));
@@ -740,7 +740,7 @@ export default function DashboardShell({ mId }) {
               <div>
                 <Label>{isOverall ? "Factory Health" : isLine ? "Line Health" : "Machine Health"}</Label>
                 <BigValue $hero $tone={tone}>
-                  {data.healthScore}%
+                  {data.healthScore == null ? "N/A" : `${data.healthScore}%`}
                 </BigValue>
                 <SmallSub>
                   {assetName} is
@@ -777,7 +777,9 @@ export default function DashboardShell({ mId }) {
               </AccentText>
               . Recent trend shows{" "}
               <AccentText $tone={tone}>
-                {status === "emergency"
+                {status === "unrated"
+                  ? "a RUL unit requiring manual review"
+                  : status === "emergency"
                   ? "critical instability"
                   : status === "warning"
                   ? "early warning signals"
@@ -788,7 +790,7 @@ export default function DashboardShell({ mId }) {
 
             <div style={{ marginTop: 14 }}>
               <ProgressTrack>
-                <ProgressFill $v={data.healthScore} $tone={tone} />
+                <ProgressFill $v={data.healthScore ?? 0} $tone={tone} />
               </ProgressTrack>
             </div>
 
@@ -982,7 +984,7 @@ export default function DashboardShell({ mId }) {
           <GlassCard>
             <ModelTitle>Remaining Useful Life</ModelTitle>
             <ModelMainValue $tone={rulTone}>
-              {predictive.rulHours}h
+              {formatRul(predictive)}
             </ModelMainValue>
             <ModelSub>
               Current state: <AccentText $tone={rulTone}>{predictive.state}</AccentText>.
@@ -991,7 +993,8 @@ export default function DashboardShell({ mId }) {
             <ModelPillRow>
               <ModelPill>{modelReadiness.model}</ModelPill>
               <ModelPill>{predictive.modelVersion}</ModelPill>
-              <ModelPill $warn>Confidence {predictive.confidence}%</ModelPill>
+              <ModelPill>{rulBasisLabel(predictive.rulBasis)}</ModelPill>
+              {predictive.confidence != null && <ModelPill $warn>Confidence {predictive.confidence}%</ModelPill>}
             </ModelPillRow>
           </GlassCard>
 
@@ -1016,15 +1019,15 @@ export default function DashboardShell({ mId }) {
             <MetricMiniGrid>
               <MetricMini>
                 <MetricMiniLabel>MAE</MetricMiniLabel>
-                <MetricMiniValue>{modelReadiness.validation.maeHours}h</MetricMiniValue>
+                <MetricMiniValue>{formatRulMetric(modelReadiness.validation.mae, modelReadiness.validation.unit)}</MetricMiniValue>
               </MetricMini>
               <MetricMini>
                 <MetricMiniLabel>RMSE</MetricMiniLabel>
-                <MetricMiniValue>{modelReadiness.validation.rmseHours}h</MetricMiniValue>
+                <MetricMiniValue>{formatRulMetric(modelReadiness.validation.rmse, modelReadiness.validation.unit)}</MetricMiniValue>
               </MetricMini>
               <MetricMini>
                 <MetricMiniLabel>R2</MetricMiniLabel>
-                <MetricMiniValue>{modelReadiness.validation.r2}</MetricMiniValue>
+                <MetricMiniValue>{modelReadiness.validation.r2 ?? "--"}</MetricMiniValue>
               </MetricMini>
             </MetricMiniGrid>
             <Checklist>
