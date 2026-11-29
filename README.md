@@ -325,6 +325,68 @@ Assessed from the official UCI pages; neither was downloaded, because neither su
 
 No compatible public RUL dataset for rice-mill machinery was found, so this release reports only the CMAPSS and simulation results above.
 
+### Real measured bearing data (XJTU-SY)
+
+Since Batch 5C, the app can monitor **real measured laboratory data**: run-to-failure vibration from the XJTU-SY rolling element bearing accelerated life tests. It is shown in the **Real Bearing Data** tab as a laboratory test-rig bearing, never as a rice-factory machine.
+
+**Provenance (verified from the authors' own publications):**
+- 15 LDK UER204 bearings in 3 operating conditions: 2100 rpm / 12 kN, 2250 rpm / 11 kN, 2400 rpm / 10 kN; 5 bearings each.
+- Two PCB 352C33 accelerometers (horizontal, vertical) with a DT9837 acquisition unit.
+- 25.6 kHz sampling; 32,768 samples (1.28 s) recorded **once per minute**; values in **g**.
+- A test stops when the maximum amplitude on either axis exceeds 10× the maximum during normal operation.
+- Lifetimes range from 42 to 2,538 minutes (Table 3 of Lei et al., *J. Mech. Eng.* 55(16), 2019, DOI 10.3901/JME.2019.16.001).
+- Terms: the authors state the data are "publicly available" for validating prognostics algorithms and ask users to cite B. Wang, Y. Lei, N. Li, N. Li, *IEEE Trans. Reliability* 69(1):401–412, 2020, DOI 10.1109/TR.2018.2882682. No redistribution licence is stated, so **no raw data is committed**; only derived metrics and plots are.
+
+**Acquisition (reproducible):**
+1. From the authors' MediaFire folder (linked from https://biaowang.tech/xjtu-sy-bearing-datasets/ and the GitHub README), download `Data/XJTU-SY_Bearing_Datasets.part01.rar` … `part06.rar` (4.44 GB) into `backend/data/xjtu_sy/raw/`. Their SHA-256 hashes, as published by MediaFire, are in PROGRESS.md. The Dropbox mirror returned "shared link disabled" in November 2026.
+2. Extract with any RAR5 tool that supports multi-volume archives into `backend/data/xjtu_sy/extracted/`. With only Windows' built-in `tar` (libarchive), concatenate the volumes and extract, then extract `part06.rar` on its own: libarchive could not cross the part05/part06 boundary. That leaves `Bearing3_4/1105.csv` unreadable; it is explicitly excluded and reported (see below).
+3. Run `py backend/bearing_train.py`. It checks recording counts against Table 3 and requires exactly 32,768 finite samples per recording.
+
+**Model and evaluation:** `backend/bearing_train.py` writes [evaluation.json](backend/reports/xjtu_sy/evaluation.json), [held-out RUL plots](backend/reports/xjtu_sy/held_out_bearings.png) and [health-indicator plots](backend/reports/xjtu_sy/health_indicator.png).
+- **Features per recording:** RMS, std, peak, kurtosis, skewness, crest factor, spectral centroid and four band-energy fractions per axis.
+- **History features:** RMS relative to the bearing's own first 10 recordings, rolling mean and maximum, log-RMS slope, and elapsed minutes. Only past recordings are used.
+- **Labels:** remaining **accelerated-test minutes**, i.e. total recordings minus the recording's sequence number.
+- **Candidates:** an age baseline (median training life minus elapsed time), a median-RUL baseline, two Ridge models and two GBR models.
+- **Evaluation:** nested leave-one-bearing-out within each condition (selection only on the other four bearings), plus cross-condition tests (train on two conditions, test on the third).
+
+**Data used:** all 15 bearings, 9,216 recordings, with **one recording excluded**. `Bearing3_4/1105.csv` straddles RAR volumes 5 and 6, and libarchive could not reassemble it (about 3,616 valid rows, then NUL bytes). It is listed in `UNREADABLE`, re-checked on every run, skipped without interpolation, and reported. Labels use each recording's own sequence number, so the gap does not shift them.
+
+**Held-out results (accelerated-test minutes):** nested leave-one-bearing-out, every bearing scored from its 10th recording on.
+
+| Condition | Bearings | Points | MAE | RMSE | R² | Mean MAE / life |
+|---|---|---|---|---|---|---|
+| 1 (2100 rpm, 12 kN) | 5 | 571 | 36.0 | 43.1 | −0.12 | 0.58 |
+| 2 (2250 rpm, 11 kN) | 5 | 1,521 | 205.4 | 246.6 | −1.97 | 1.40 |
+| 3 (2400 rpm, 10 kN) | 5 | 6,988 | 746.1 | 908.8 | −0.59 | 2.38 |
+
+Inner selection picked "Median RUL" for 9 of 15 held-out bearings, the age baseline for 2, GBR for 3 and Ridge for 1. The learned vibration regressors did **not** reliably beat the simple baselines. With four training bearings per condition, and lifetimes varying 5–20× within a condition (condition 3: 114 to 2,538 minutes), these data do not support a useful RUL regression with this feature set. Per-bearing results and every candidate's held-out scores are in the JSON.
+
+**Cross-condition** (train on two conditions, test on the third): R² −52.1 (test condition 1), −1.37 (condition 2) and −2.17 (condition 3). There is no cross-condition generalisation.
+
+**Application model** `xjtu-sy-bearing-c1-v1` (condition 1 only; trained on Bearing1_1, 1_2, 1_4 and 1_5; Bearing1_3 never used):
+- Inner leave-one-bearing-out selected the **age baseline**: CV RMSE 27.2, versus 40.6 for median RUL and about 60 for GBR. Its estimate is median training life (122.5 min) minus elapsed minutes and **does not use vibration**. The API and UI say so (`estimateBasis: "age"`).
+- On Bearing1_3, held out: MAE 30.4, RMSE 31.7, R² 0.46.
+- Other conditions return `unsupported`.
+
+**Vibration health indicator (HI = RMS / own first-10 baseline):** the most useful real-data signal. HI ≥ 2 is first reached 11–427 test-minutes before failure on 14 of 15 bearings. On Bearing1_4 it is reached only at the failure recording. On three bearings (1_2, 2_2, 3_5) it is crossed in the first half of life. These are descriptive observations on 15 laboratory bearings, not a validated alarm policy.
+
+Accelerated laboratory lifetimes (minutes at 10–12 kN) are **not** equivalent to rice-factory operating life, and no conversion is applied.
+
+**Ingestion and replay:**
+- `POST /api/bearing-assets/{id}/measurements/csv?sequence=&samplingRateHz=25600&unit=g` accepts one recording in the XJTU-SY CSV layout: a header row, then `horizontal,vertical` columns in g. `POST /api/bearing-assets/{id}/measurements` accepts the same as JSON.
+- Recordings must arrive in order (`sequence` = last + 1). The wrong unit, sampling rate, sample count, malformed CSV or non-finite values are rejected with 422; nothing is converted or resampled.
+- Each recording's features, source file and SHA-256 are stored in Firestore (`bearing_assets/{id}/records`); raw waveforms are not. Inference runs on recordings up to the current one only, and the asset never stores its lifetime or failure time.
+- Replay with `py backend/replay_bearing.py --bearing-dir backend/data/xjtu_sy/extracted/XJTU-SY_Bearing_Datasets/35Hz12kN/Bearing1_3 --asset-id xjtu-bearing1-3 --condition 1 --until 130`. Every response labels the source "Real measured laboratory data — historical replay", not live monitoring.
+
+**Maintenance workflow:**
+- Provisional, documented rules use the vibration health indicator (HI = RMS / own baseline) and the estimate as a fraction of the training bearings' median life:
+  - Critical: HI ≥ 4 or estimate ≤ 10% of median life.
+  - Due soon: HI ≥ 2 or ≤ 25%.
+  - Otherwise: continue monitoring.
+- Insufficient data, an unsupported condition or a missing model returns that status and blocks scheduling.
+- An inspection needs `POST /api/bearing-assets/{id}/inspections` with an operator-chosen date and `operatorConfirmed: true`. It is stored with `date_source: operator_chosen`, and the date is never derived from the RUL estimate. It can then be rescheduled and completed through the existing maintenance endpoints, with history persisted.
+- Temperature, load, speed and energy are not measured in this dataset and are shown as unavailable.
+
 ### Run the Backend
 
 ```powershell
@@ -387,6 +449,12 @@ The stream writes new telemetry packets to Firestore and refreshes predictions.
 | `GET` | `/api/machines/{machine_id}/prediction` | Get latest prediction for one machine. |
 | `POST` | `/api/predict/run?machineId={machine_id}` | Run prediction manually. |
 | `GET` | `/api/dashboard/{asset_id}` | Get dashboard data for overall, line, or machine view. |
+| `GET` | `/api/bearing-assets` | Real measured bearing assets with source, sensors, model, condition, calibration, latest estimate and recommendation. |
+| `GET` | `/api/bearing-assets/{asset_id}` | One bearing asset, including its per-recording feature history and inspection actions. |
+| `POST` | `/api/bearing-assets/{asset_id}` | Register a bearing asset (`condition` 1–3, `dataSource`). |
+| `POST` | `/api/bearing-assets/{asset_id}/measurements` | Ingest the next recording as JSON (`sequence`, `samplingRateHz` 25600, `unit` `g`, 32,768-sample `horizontal`/`vertical`). |
+| `POST` | `/api/bearing-assets/{asset_id}/measurements/csv` | Ingest the next recording as a raw XJTU-SY CSV body (`?sequence=&samplingRateHz=&unit=`). |
+| `POST` | `/api/bearing-assets/{asset_id}/inspections` | Record an operator-chosen inspection date (`operatorConfirmed: true` required); then reschedule and complete via the maintenance action endpoints. |
 | `POST` | `/api/machines/{machine_id}/healthy-reference` | Calibrate the machine's healthy reference from `{start, end}` ISO timestamps of an operator-confirmed healthy period; 422 if the window is too short, rising or shifting. |
 | `POST` | `/api/maintenance/{machine_id}/schedule` | Create a maintenance action (`scheduledFor` as `YYYY-MM-DD`; hour-based RUL only). |
 | `GET` | `/api/maintenance/overview` | Machines with latest prediction, health, recommendation, plus all recorded actions. |

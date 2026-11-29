@@ -1,22 +1,91 @@
 # SurpRice improvement progress
 
-## Batch 5C — Real Equipment Data Integration (in progress)
+## Batch 5C — Real Equipment Data Integration and Actionable Predictive Maintenance (complete)
 
-- Data acquired: XJTU-SY bearing datasets from the authors' MediaFire folder, listed on biaowang.tech and in the GitHub README.
-  - The Dropbox mirror returns "shared link disabled".
-  - 6 RAR5 volumes (4.44 GB) match MediaFire's published SHA-256 hashes.
-  - Extracted with libarchive. The six-volume stream failed when crossing from part 5 to part 6, so part 6 was extracted on its own.
-  - Result: all 9,216 recordings, 15 bearings, counts equal to Table 3 of Lei et al. 2019. Raw data lives in gitignored `backend/data/xjtu_sy/`.
-- Facts verified from the authors' dataset paper (Lei et al., J. Mech. Eng. 2019, DOI 10.3901/JME.2019.16.001):
-  - 25.6 kHz sampling, 32,768 samples (1.28 s) once per minute, PCB 352C33 accelerometers, values in g.
-  - A test stops when the maximum amplitude exceeds 10x the normal-operation maximum.
-  - Conditions: 2100 rpm / 12 kN, 2250 rpm / 11 kN, 2400 rpm / 10 kN.
-  - Terms: "publicly available … to validate prognostics algorithms", with citation requested. No redistribution licence is stated, so no raw data is committed.
-- Committed:
-  - `789b187`: bearing features, validation and training pipeline.
-  - `e60337e`: ingestion/replay API with Firestore persistence and operator-confirmed inspections.
-  - `c581fc0`: Real Bearing Data UI.
-- Next step if interrupted: run `py backend/bearing_train.py` (writes `backend/reports/xjtu_sy/` and `backend/models/xjtu_bearing_c1_v1.joblib`), then replay Bearing1_3 into the emulator with `backend/replay_bearing.py`, then verify the API and browser, then update the README.
+### 1. Real equipment dataset (XJTU-SY)
+
+- Source: the authors' MediaFire folder (`m3sij67rizpb4`, linked from biaowang.tech and the GitHub README). The Dropbox mirror returned "shared link disabled".
+- Six RAR5 volumes, 4.44 GB, all matching MediaFire's published SHA-256:
+  - part01 `c5006573…b968`
+  - part02 `4dfa6286…b61f`
+  - part03 `6929f531…bd3a`
+  - part04 `2245825a…597d`
+  - part05 `e1b0a41a…71bd`
+  - part06 `df185482…c684`
+- Extracted with Windows `tar` (libarchive 3.8.9). The concatenated stream could not cross from part 5 to part 6, so part 6 was extracted separately.
+  - Result: 9,216 recordings, 15 bearings, counts equal to Table 3.
+  - One recording is unusable: `Bearing3_4/1105.csv` straddles that boundary (about 3,616 valid rows, then NUL bytes). It is explicitly excluded and re-checked on every run; nothing is substituted.
+- Verified from the authors' dataset paper (Lei et al., J. Mech. Eng. 55(16), 2019, DOI 10.3901/JME.2019.16.001):
+  - 25.6 kHz, 32,768 samples (1.28 s) once per minute, values in g, PCB 352C33 accelerometers with a DT9837 unit.
+  - Stop criterion: max amplitude > 10× the normal-operation maximum.
+  - Three conditions; lifetimes 42–2,538 min.
+- Terms: "publicly available" for validating prognostics algorithms, citation requested (Wang et al., IEEE Trans. Reliability 2020, DOI 10.1109/TR.2018.2882682). No redistribution licence is stated, so raw data stays in gitignored `backend/data/xjtu_sy/`.
+
+### 2. Real-data RUL model (`789b187`, `4d99b81`, `d1771f6`)
+
+- `backend/app/bearing.py` and `backend/bearing_train.py`:
+  - Per-axis features: RMS, std, peak, kurtosis, skewness, crest, spectral centroid, four band-energy fractions.
+  - History features: RMS / own first-10 baseline, rolling mean and max, log-RMS slope, elapsed minutes.
+  - Labels: remaining accelerated-test minutes.
+  - Candidates: age baseline, median RUL, Ridge ×2, GBR ×2.
+  - Evaluation: nested leave-one-bearing-out within each condition, plus cross-condition tests.
+- Held-out results (`backend/reports/xjtu_sy/evaluation.json`):
+
+| Condition | Points | MAE | RMSE | R² |
+|---|---|---|---|---|
+| 1 | 571 | 36.0 | 43.1 | −0.12 |
+| 2 | 1,521 | 205.4 | 246.6 | −1.97 |
+| 3 | 6,988 | 746.1 | 908.8 | −0.59 |
+
+- Inner selection: median RUL for 9 bearings, GBR 3, age baseline 2, Ridge 1. Learned vibration regressors did not reliably beat baselines.
+- Cross-condition R²: −52.1, −1.37, −2.17.
+- Application model `xjtu-sy-bearing-c1-v1` (trained on Bearing1_1, 1_2, 1_4, 1_5):
+  - Selected the age baseline (inner CV RMSE 27.2 vs about 60 for GBR), so its RUL does not use vibration. The API reports `estimateBasis: "age"` (`d137e9c`).
+  - Held-out Bearing1_3: MAE 30.4, R² 0.46.
+- Vibration HI ≥ 2 first reached 11–427 minutes before failure on 14/15 bearings (Bearing1_4: only at failure; crossed in the first half of life on 1_2, 2_2, 3_5). This is descriptive only.
+- Fixes during the batch:
+  - `AgeBaseline` was pickled as `__main__.AgeBaseline` and could not load in the API; moved to `backend.app.bearing`, with a test.
+  - The prediction summary claimed a vibration-based estimate; it now states the actual basis.
+
+### 3–5. Ingestion, replay, application and maintenance (`e60337e`, `c581fc0`, `d137e9c`)
+
+- `/api/bearing-assets` endpoints accept JSON or raw XJTU-SY CSV recordings.
+  - Strictly chronological; unit, sampling rate, sample count, malformed CSV and non-finite values are rejected with 422; no conversion or resampling.
+  - Features, source file and SHA-256 are stored in Firestore; raw waveforms, lifetime and failure time are never stored.
+- `backend/replay_bearing.py` sends recorded files unchanged and in order.
+- Real Bearing Data tab:
+  - Shows "Real measured laboratory data — historical replay" (not live), bearing and rig, model version, selected method and training bearings.
+  - Shows the accelerated-test-minute unit, operating condition, calibration status (laboratory rig only, not factory-calibrated), measured channels, and temperature/load/speed/energy as unavailable.
+  - Shows the HI chart, the provisional recommendation, and inspection scheduling, rescheduling and completion.
+- Inspections need an operator-chosen date and `operatorConfirmed`. They are stored with `date_source: operator_chosen`; reschedule and complete reuse the existing endpoints.
+- `insufficient_data`, `unsupported` and `model_unavailable` statuses block scheduling.
+
+### 6. Verification
+
+- Automated: 101 backend tests (81 before; adds bearing features, validation, inference, training labels, and API/Firestore workflow with generated fixture signals) and 21 frontend Node tests (17 before, plus 4 bearing-view tests). ESLint is clean, and the Vite build passes with the existing large-chunk warning.
+- Firestore emulator (`demo-surprice-batch5c`), end to end:
+  - Recorded Bearing1_3 files 1–130 replayed over HTTP in 11 s. The HI rose from 1.0 to 3.37, and the estimate reached 0. The app never sees it, but the true remaining life was 28 min.
+  - HTTP rejections: wrong unit, out-of-order sequence, wrong sampling rate, truncated file.
+  - Browser: inspection recorded with an operator date (button disabled until confirmed), then rescheduled and completed.
+  - Firestore read back with a fresh client: 130 records, 130 predictions, raw-file SHA-256 matching the CSV on disk, completed action with history `scheduled → rescheduled → completed`.
+  - Rice-machine Batch 3 lifecycle: 14/14. The maintenance page (12 machines), dashboard degradation and 3D twin still render.
+
+### Limitations
+
+- RUL regression on XJTU-SY with this feature set is not reliable: negative pooled R² in every condition, no cross-condition transfer, and an application model that is age-based.
+- Only condition 1 is served.
+- Accelerated laboratory minutes are not rice-factory operating time.
+- Decision thresholds (HI 2/4; 10%/25% of median life) are provisional and unvalidated.
+- One recording excluded.
+- No live sensor is connected; `live_sensor` is defined but unused.
+- Live Firebase was not used.
+
+### Next step
+
+Stop here; Batch 6A has not been started. Candidates:
+- A health-indicator onset/alert model evaluated as detection (lead time, false alarms) rather than RUL regression.
+- More bearings or condition-normalised features.
+- Connecting a real vibration sensor through the `live_sensor` source.
 
 ## Batch 5B — Model Robustness, Validation Quality, and Machine Generalization (complete)
 
