@@ -1,5 +1,57 @@
 # SurpRice improvement progress
 
+## Batch 6B — Public Cloud Deployment (in progress: repository ready, external setup pending)
+
+### Checkpoint
+
+- Deployment configuration: **complete** in the repository.
+- Application deployed: **no**. Waiting for a dedicated Firebase project (service account stays with the owner) and
+  Render access. Vercel account access is available (Hobby).
+- Production functionality verified: **no** (nothing is deployed yet). Everything below was verified locally against
+  the Firestore and Auth emulators.
+
+### Architecture and costs
+
+- Frontend: Vercel Hobby (free, non-commercial). Backend: Render free web service (512 MB, 0.1 CPU, sleeps after
+  15 min idle, ~1 min wake). Database and sign-in: Firebase Spark (Firestore 50k reads / 20k writes per day).
+  No paid service is required; none was purchased.
+- Measured backend memory: ~200 MB with all models loaded.
+
+### Done
+
+- Demo access model (`6e6b6d7`, `e7dda9e`): anonymous guests are a `guest` role. They can read everything, run
+  on-demand simulation sessions, and try maintenance and inspections in a private sandbox: records visible only to
+  their uid, expire after 24 h, never block or change the shared plan, untouchable by others (404) and unable to
+  touch shared actions (403). Signed-in viewers stay read-only; operators and admins unchanged.
+- Cloud demo telemetry (`6e6b6d7`): `POST /api/demo/simulation` generates synthetic readings server-side, continuing
+  each machine's seeded behaviour (seed output verified identical), and runs the RUL model. Shared cooldown (300 s),
+  daily cap (8 runs) and per-run cap (15 min), persisted in Firestore. No background process; ~2.2k reads and
+  ~160 writes per 10-minute run. UI control on Monitoring.
+- Deployment config (`db411ef`): `render.yaml` (free plan, Singapore, `uvicorn` on `$PORT`, `/api/health` liveness,
+  service account as a Secret File, generated `INGEST_API_KEY`, dashboard-set `FIREBASE_PROJECT_ID`/`CORS_ORIGINS`);
+  `vercel.json` (SPA fallback, immutable asset caching, security headers); `requirements-runtime.txt` (no matplotlib;
+  verified in a clean environment: app imports, both model artifacts load).
+- Production builds without `VITE_API_BASE` report the missing configuration instead of calling localhost.
+- Docs (`88f615d`): `docs/DEPLOYMENT.md`.
+- Real bearing data: not hosted (no redistribution licence stated). Import via `replay_bearing.py` with the
+  ingestion key against the deployed API; empty state explains this.
+
+### Verified locally (emulators)
+
+- Backend tests 141 OK (5 emulator tests skipped by default); frontend tests 37/37; ESLint clean; build OK.
+- Browser: guest sign-in → "Guest sandbox" role; simulation advanced the telemetry window by 10 minutes with model
+  inference and enforced the shared cooldown; guest scheduled maintenance into the sandbox with notice and tag.
+
+### Remaining (needs the owner)
+
+1. Create the Firebase project, enable Email/Password and Anonymous sign-in, register a Web app, generate a service
+   account key (keep it private).
+2. Render: create the Blueprint service from `render.yaml`; upload the key as Secret File
+   `firebase-service-account.json`; set `FIREBASE_PROJECT_ID` and `CORS_ORIGINS`.
+3. Seed with `seed.py --if-empty`; create operator accounts and assign roles.
+4. Then: Vercel project with `VITE_*` env, CORS/authorized domains, and production verification.
+
+
 ## Batch 6A — End-to-End Verification, Security and Production Readiness (complete)
 
 ### Scope
