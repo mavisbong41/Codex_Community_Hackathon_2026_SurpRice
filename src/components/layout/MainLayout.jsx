@@ -351,6 +351,7 @@ function Shell({ user, onLogout }) {
   const route = location.pathname.split('/')[2] || 'dashboard';
   const { machines, overview, alerts, error, loading, updatedAt, bearingAssets, refresh } = useFactoryData();
   const parsed = parseAsset(mId);
+  const factoryRoute = route !== 'bearing';
 
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('surprice.sidebar') === 'collapsed'; } catch { return false; }
@@ -458,7 +459,7 @@ function Shell({ user, onLogout }) {
             ))}
             {!collapsed && <SideHeading>Factory assets · demo</SideHeading>}
             {collapsed && <div style={{ height: 1, background: T.border, margin: '10px 4px' }} />}
-            <TreeButton $active={parsed.kind === 'overall'} onClick={() => selectAsset('overall')} title="Factory overview">
+            <TreeButton $active={factoryRoute && parsed.kind === 'overall'} onClick={() => selectAsset('overall')} title="Factory overview">
               <Icon name="factory" />{!collapsed && <span className="grow">Rice mill (all lines)</span>}
             </TreeButton>
             {!collapsed && LINES.map((line) => {
@@ -466,7 +467,7 @@ function Shell({ user, onLogout }) {
               const members = machines.filter((m) => m.lineId === line.id);
               return (
                 <div key={line.id}>
-                  <TreeButton $depth={0} $active={mId === line.id} aria-expanded={open}
+                  <TreeButton $depth={0} $active={factoryRoute && mId === line.id} aria-expanded={open}
                     onClick={() => { selectAsset(line.id); if (!open) toggleLine(line.id); }}>
                     <Twisty role="presentation" onClick={(e) => { e.stopPropagation(); toggleLine(line.id); }}>
                       <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
@@ -476,7 +477,7 @@ function Shell({ user, onLogout }) {
                     <Dot $color={STATUS_CONFIG[lineStatus(machines, line.id)]?.color} title={STATUS_CONFIG[lineStatus(machines, line.id)]?.label} />
                   </TreeButton>
                   {open && members.map((m) => (
-                    <TreeButton key={m.id} $depth={2} $active={mId === m.id} onClick={() => selectAsset(m.id)}>
+                    <TreeButton key={m.id} $depth={2} $active={factoryRoute && mId === m.id} onClick={() => selectAsset(m.id)}>
                       <span className="grow">{m.name.replace(/^Line \d+ · /, '')}</span>
                       <Dot $color={STATUS_CONFIG[machineStatus(m)]?.color} title={STATUS_CONFIG[machineStatus(m)]?.label} />
                     </TreeButton>

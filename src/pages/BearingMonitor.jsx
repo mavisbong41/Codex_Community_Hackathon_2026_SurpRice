@@ -1,29 +1,116 @@
 import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import GlassCard from '../components/ui/GlassCard';
-import { T } from '../styles/theme';
+import { Icon } from '../components/ui/icons';
+import {
+  Button, Callout, EmptyState, Field, KV, LoadingBlock, Panel, PanelActions, PanelBody, PanelHeader, PanelMeta, PanelTitle,
+  SectionLabel, Select, SourceTag, Stat, StatLabel, StatUnit, StatValue, Table, Tag, TextInput,
+} from '../components/ui/kit';
+import { FONT, SERIES, T } from '../styles/theme';
 import { completeMaintenance, fetchBearingAsset, fetchBearingAssets, rescheduleMaintenance, scheduleBearingInspection } from '../services/backendApi';
-import { bearingRulText, calibrationText, heldOutText, historySeries, isLive, sensorRows, sourceLabel, statusLabel, thresholdLine, warningLabel, warningTone } from '../services/bearingView';
+import { bearingRulText, calibrationText, heldOutText, historySeries, isLive, sensorRows, statusLabel, thresholdLine, warningLabel } from '../services/bearingView';
 import { dateLabel, historyEventLabel, todayIso } from '../services/maintenanceView';
+import { useFactoryData } from '../context/FactoryData';
 
-const Page = styled.div`display:flex;flex-direction:column;gap:16px;width:100%;`;
-const Grid = styled.div`display:grid;grid-template-columns:repeat(3,1fr);gap:16px;@media(max-width:900px){grid-template-columns:1fr;}`;
-const Two = styled.div`display:grid;grid-template-columns:1fr 1fr;gap:16px;@media(max-width:900px){grid-template-columns:1fr;}`;
-const Card = styled(GlassCard)`padding:16px 18px;`;
-const Label = styled.div`font-size:.6rem;color:${T.muted};letter-spacing:.16em;text-transform:uppercase;font-weight:700;margin-bottom:8px;`;
-const Value = styled.div`font-size:1.4rem;font-weight:300;color:${p => p.$color || T.text};`;
-const Sub = styled.div`font-size:.72rem;color:${T.sub};margin-top:6px;line-height:1.5;`;
-const Banner = styled(Card)`border-left:4px solid ${p => p.$live ? T.success : T.warning};font-size:.78rem;color:${T.text};`;
-const Row = styled.div`display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid ${T.border};font-size:.74rem;color:${p => p.$muted ? T.muted : T.text};`;
-const Button = styled.button`border:1px solid ${T.border};border-radius:8px;background:rgba(255,255,255,.6);color:${T.text};padding:8px 12px;cursor:pointer;font-size:.72rem;margin:3px 5px 3px 0;&:disabled{opacity:.45;cursor:not-allowed;}`;
-const Input = styled.input`border:1px solid ${T.border};border-radius:8px;padding:8px;color:${T.text};background:white;font:inherit;`;
-const Select = styled.select`border:1px solid ${T.border};border-radius:8px;padding:8px;font:inherit;`;
-const Notice = styled(Card)`color:${T.sub};font-size:.8rem;`;
-const priorityColor = { critical: T.danger, dueSoon: T.warning, planned: T.success, review: T.sub };
-const toneColor = { warning: T.warning, ok: T.success, neutral: T.sub };
+const Page = styled.div`
+  display: grid;
+  gap: 12px;
+  align-content: start;
+`;
+
+const Header = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: ${T.surface};
+  border: 1px solid ${T.border};
+  border-left: 3px solid ${T.accent};
+  border-radius: 8px;
+  h2 { font-size: 15px; font-weight: 600; }
+  p { flex-basis: 100%; font-size: 12px; color: ${T.sub}; }
+`;
+
+const Grid2 = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 12px;
+  align-items: start;
+`;
+
+const Grid3 = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+  align-items: start;
+`;
+
+const Para = styled.p`
+  font-size: 12.5px;
+  color: ${T.sub};
+  line-height: 1.55;
+`;
+
+const WarningBanner = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: ${(p) => (p.$warn ? T.warningL : p.$ok ? T.successL : T.surfaceAlt)};
+  border: 1px solid ${(p) => (p.$warn ? 'rgba(184,110,5,.35)' : p.$ok ? 'rgba(29,138,87,.3)' : T.border)};
+  color: ${(p) => (p.$warn ? T.warning : p.$ok ? T.success : T.sub)};
+  strong { font-size: 14px; font-weight: 600; }
+  span { color: ${T.sub}; font-size: 12px; }
+`;
+
+const ChartsRow = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1px;
+  background: ${T.border};
+  > div { background: ${T.surface}; padding: 10px 12px 6px; }
+`;
+
+const ChartTitle = styled.div`
+  font-size: 12px;
+  color: ${T.sub};
+  margin-bottom: 4px;
+  strong { color: ${T.text}; font-weight: 600; }
+`;
+
+const tooltipStyle = { fontSize: 12, borderRadius: 6, border: `1px solid ${T.border}` };
+
+function MeasuredChart({ title, unit, data, keys, threshold, alarm }) {
+  return (
+    <div>
+      <ChartTitle><strong>{title}</strong> · {unit}</ChartTitle>
+      <div style={{ height: 190 }}>
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -10 }}>
+            <CartesianGrid stroke={T.border} strokeDasharray="2 4" vertical={false} />
+            <XAxis dataKey="minute" tick={{ fontSize: 10, fill: T.muted }} tickLine={false} axisLine={{ stroke: T.border }}
+              label={{ value: 'test-minute', position: 'insideBottomRight', offset: -2, fontSize: 10, fill: T.muted }} />
+            <YAxis tick={{ fontSize: 10, fill: T.muted }} tickLine={false} axisLine={false} width={44} />
+            <Tooltip contentStyle={tooltipStyle} labelFormatter={(m) => `Test-minute ${m}`}
+              formatter={(v, name) => [`${Number(v).toFixed(3)} ${unit}`, name]} />
+            <Legend wrapperStyle={{ fontSize: 11 }} iconType="plainline" />
+            {threshold != null && <ReferenceLine y={threshold} stroke={T.warning} strokeDasharray="4 4"
+              label={{ value: `provisional threshold ${threshold}×`, fontSize: 10, fill: T.warning, position: 'insideTopLeft' }} />}
+            {alarm != null && <ReferenceLine x={alarm} stroke={T.danger} strokeDasharray="2 2"
+              label={{ value: 'warning', fontSize: 10, fill: T.danger, position: 'top' }} />}
+            {keys.map((k, i) => <Line key={k.key} type="monotone" dataKey={k.key} name={k.label} stroke={SERIES[i === 0 ? 0 : 1]}
+              strokeWidth={1.5} dot={false} isAnimationActive={false} />)}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
 
 export default function BearingMonitor() {
+  const { refresh: refreshShared } = useFactoryData();
   const [assets, setAssets] = useState(null);
   const [selectedId, setSelectedId] = useState('');
   const [asset, setAsset] = useState(null);
@@ -34,8 +121,8 @@ export default function BearingMonitor() {
   useEffect(() => {
     const controller = new AbortController();
     fetchBearingAssets({ signal: controller.signal })
-      .then(list => { setAssets(list); if (list.length) setSelectedId(current => current || list[0].id); })
-      .catch(err => { if (err.name !== 'AbortError') setError(err.message); });
+      .then((list) => { setAssets(list); if (list.length) setSelectedId((current) => current || list[0].id); })
+      .catch((err) => { if (err.name !== 'AbortError') setError(err.message); });
     return () => controller.abort();
   }, []);
 
@@ -60,6 +147,7 @@ export default function BearingMonitor() {
     try {
       await operation();
       await loadAsset(selectedId);
+      refreshShared();
       setForm({ date: '', confirmed: false, note: '', message, rescheduleDate: '' });
     } catch (err) {
       setError(err.message);
@@ -68,117 +156,161 @@ export default function BearingMonitor() {
     }
   }
 
-  if (error && !assets) return <Page><Notice role="alert">{error}</Notice></Page>;
-  if (!assets) return <Page><Notice role="status">Loading measured bearing assets…</Notice></Page>;
+  if (error && !assets) return <Callout tone="danger" title="Bearing data unavailable" role="alert">{error}</Callout>;
+  if (!assets) return <Panel><PanelBody><LoadingBlock label="Loading measured bearing assets…" /></PanelBody></Panel>;
   if (!assets.length) {
-    return <Page><Notice>No measured bearing assets have been imported. Replay recorded XJTU-SY data with
-      <code> backend/replay_bearing.py</code> (see README).</Notice></Page>;
+    return <Panel><EmptyState icon="bearing" title="No measured bearing assets imported">
+      Replay recorded XJTU-SY files with <code>py backend/replay_bearing.py</code> (see README). Nothing here is simulated.
+    </EmptyState></Panel>;
   }
-  if (!asset) return <Page><Notice role="status">Loading asset…</Notice></Page>;
+  if (!asset) return <Panel><PanelBody><LoadingBlock label="Loading asset…" /></PanelBody></Panel>;
 
   const prediction = asset.prediction || {};
   const recommendation = asset.recommendation || {};
-  const planned = (asset.actions || []).find(action => action.status === 'planned');
-  const series = historySeries(asset.history);
+  const planned = (asset.actions || []).find((action) => action.status === 'planned');
   const evidence = asset.degradationEvidence || {};
   const threshold = thresholdLine(evidence);
+  const hiSeries = historySeries(asset.history);
+  const rmsSeries = (asset.history || []).map((p) => ({ minute: p.elapsedMinutes, horizontal: p.hRms, vertical: p.vRms }));
+  const kurtSeries = (asset.history || []).map((p) => ({ minute: p.elapsedMinutes, horizontal: p.hKurtosis, vertical: p.vKurtosis }));
+  const warn = evidence.status === 'warning';
+  const axes = [{ key: 'horizontal', label: 'Horizontal' }, { key: 'vertical', label: 'Vertical' }];
 
-  return <Page>
-    {error && <Notice role="alert">{error}</Notice>}
-    {form.message && <Notice role="status">{form.message}</Notice>}
-    <Banner $live={isLive(asset.dataSource)}>
-      <strong>{sourceLabel(asset.dataSource)}.</strong>{' '}
-      {asset.sourceDataset?.bearing ? `XJTU-SY ${asset.sourceDataset.bearing}, ` : ''}{asset.bearingType} on the {asset.testRig}.
-      {' '}This is a laboratory bearing, not a measured rice-factory machine{isLive(asset.dataSource) ? '' : ', and recordings are replayed from files rather than streamed live'}.
-      {assets.length > 1 && <div style={{ marginTop: 8 }}><Select aria-label="Bearing asset" value={selectedId} onChange={e => setSelectedId(e.target.value)}>
-        {assets.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </Select></div>}
-    </Banner>
-    <Grid>
-      <Card>
-        <Label>Vibration evidence (measured)</Label>
-        <Value $color={toneColor[warningTone(evidence)]}>{warningLabel(evidence)}</Value>
-        {evidence.baseline && <>
-          <Sub>Healthy baseline (recordings {evidence.baseline.fromRecordings.join('–')}): RMS {evidence.baseline.hRmsG.toFixed(3)} g horizontal, {evidence.baseline.vRmsG.toFixed(3)} g vertical.</Sub>
-          <Sub>Latest recording {evidence.current.sequence}: RMS {evidence.current.hRmsG.toFixed(3)} g horizontal, {evidence.current.vRmsG.toFixed(3)} g vertical · HI {evidence.currentHi}× · trend {evidence.trendLogHiPerRecording >= 0 ? '+' : ''}{evidence.trendLogHiPerRecording} log-HI per recording (last 30).</Sub>
-          {evidence.firstAlarmMinute != null && <Sub>Warning since test-minute {evidence.firstAlarmMinute}; condition held in {Math.round((evidence.persistence || 0) * 100)}% of recordings since.</Sub>}
-        </>}
-        <Sub>Rule: {evidence.rule || '—'} · provisional, not a validated operating limit.</Sub>
-        <Sub>{heldOutText(evidence.heldOutEvaluation)}</Sub>
-      </Card>
-      <Card>
-        <Label>Statistical lifetime baseline (not a vibration prediction)</Label>
-        <Value style={{ fontSize: '1.1rem' }} $color={T.sub}>{bearingRulText(prediction)}</Value>
-        <Sub>{statusLabel(prediction.status)} · {asset.records} recordings ingested (1 per minute){prediction.elapsedMinutes != null ? ` · ${prediction.elapsedMinutes} test-minutes elapsed` : ''}</Sub>
-        <Sub>{prediction.summary}</Sub>
-        <Sub>Model {asset.model?.version || '—'} ({asset.model?.selected || '—'}), trained on {(asset.model?.trainingBearings || []).join(', ') || '—'}. Unit: accelerated-test minutes; never converted to factory hours.</Sub>
-      </Card>
-      <Card>
-        <Label>Operating condition and calibration</Label>
-        <Value style={{ fontSize: '1rem' }}>Condition {asset.operatingCondition.id}: {asset.operatingCondition.rpm} rpm, {asset.operatingCondition.radialLoadKN} kN</Value>
-        <Sub>{calibrationText(asset.calibration)}</Sub>
-        <Sub>{asset.calibration?.note}</Sub>
-      </Card>
-    </Grid>
-    <Two>
-      <Card>
-        <Label>Health indicator: RMS relative to own baseline (measured)</Label>
-        {series.length ? <div style={{ width: '100%', height: 240 }}>
-          <ResponsiveContainer>
-            <LineChart data={series} margin={{ top: 8, right: 12, bottom: 8, left: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={T.border} />
-              <XAxis dataKey="minute" tick={{ fontSize: 10 }} label={{ value: 'test-minutes', position: 'insideBottom', offset: -2, fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 10 }} />
-              <Tooltip />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
-              {threshold != null && <ReferenceLine y={threshold} stroke={T.warning} strokeDasharray="4 4" label={{ value: `provisional warning threshold ${threshold}×`, fontSize: 9, position: 'insideTopLeft' }} />}
-              {evidence.firstAlarmMinute != null && <ReferenceLine x={evidence.firstAlarmMinute} stroke={T.danger} strokeDasharray="2 2" label={{ value: 'warning', fontSize: 9, position: 'top' }} />}
-              <Line type="monotone" dataKey="horizontal" stroke="#1748c8" dot={false} isAnimationActive={false} />
-              <Line type="monotone" dataKey="vertical" stroke="#059669" dot={false} isAnimationActive={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div> : <Sub>Needs at least 10 recordings to establish the baseline.</Sub>}
-      </Card>
-      <Card>
-        <Label>Sensor compatibility</Label>
-        {sensorRows(asset.sensors).map(row => <Row key={row.key} $muted={!row.available}>
-          <span>{row.available ? '✅' : '⛔'} {row.label}</span><span>{row.detail}</span>
-        </Row>)}
-      </Card>
-    </Two>
-    <Two>
-      <Card>
-        <Label>Inspection recommendation (from vibration evidence)</Label>
-        <Value style={{ fontSize: '1rem' }} $color={priorityColor[recommendation.priority]}>{recommendation.priority || 'review'}</Value>
-        <Sub>{recommendation.summary}</Sub>
-        {recommendation.canSchedule && !planned && <div style={{ marginTop: 12 }}>
-          <Sub>{recommendation.inspectionRecommended ? 'Record the recommended inspection.' : 'Record a manual inspection (no active warning).'} Choose the date yourself; it is never derived from the lifetime baseline.</Sub>
-          <Input type="date" aria-label="Inspection date" min={todayIso()} value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} />
-          <label style={{ display: 'block', fontSize: '.72rem', margin: '8px 0' }}>
-            <input type="checkbox" checked={form.confirmed} onChange={e => setForm({ ...form, confirmed: e.target.checked })} />{' '}
-            I confirm this inspection date after reviewing the vibration evidence.
-          </label>
-          <Input aria-label="Inspection note" placeholder="Note (optional)" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} />
-          <Button disabled={busy || !form.date || !form.confirmed} onClick={() => run(
-            () => scheduleBearingInspection(asset.id, form.date, form.confirmed, form.note), 'Inspection recorded.')}>Record inspection</Button>
-        </div>}
-        {planned && <div style={{ marginTop: 12 }}>
-          <Sub>Planned inspection: {dateLabel(planned.scheduledFor)} (operator-chosen date)</Sub>
-          <Input type="date" aria-label="New inspection date" min={todayIso()} value={form.rescheduleDate} onChange={e => setForm({ ...form, rescheduleDate: e.target.value })} />
-          <Button disabled={busy || !form.rescheduleDate} onClick={() => run(() => rescheduleMaintenance(planned.id, form.rescheduleDate), 'Inspection rescheduled.')}>Reschedule</Button>
-          <Input aria-label="Completion note" placeholder="Findings (optional)" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} />
-          <Button disabled={busy} onClick={() => run(() => completeMaintenance(planned.id, form.note), 'Inspection completed and recorded.')}>Mark completed</Button>
-        </div>}
-      </Card>
-      <Card>
-        <Label>Inspection history</Label>
-        {(asset.actions || []).length === 0 ? <Sub>No inspections recorded for this bearing.</Sub> : asset.actions.map(action => <div key={action.id} style={{ borderBottom: `1px solid ${T.border}`, padding: '10px 0', fontSize: '.74rem' }}>
-          <strong>{action.action}</strong> · {action.status}
-          <Sub>{dateLabel(action.scheduledFor)} (operator-chosen) · trigger: {action.trigger === 'vibration_warning' ? 'provisional vibration warning' : 'manual'}
-            {action.evidenceAtScheduling?.currentHi != null ? ` · HI ${action.evidenceAtScheduling.currentHi}× at scheduling` : ''}</Sub>
-          {(action.history || []).map((event, index) => <Sub key={`${action.id}-${index}`}>{historyEventLabel(event)}</Sub>)}
-        </div>)}
-      </Card>
-    </Two>
-  </Page>;
+  return (
+    <Page>
+      {error && <Callout tone="danger" role="alert" title="Request failed">{error}</Callout>}
+      {form.message && <Callout tone="success" role="status">{form.message}</Callout>}
+
+      <Header>
+        <h2>{asset.sourceDataset?.bearing ? `XJTU-SY ${asset.sourceDataset.bearing}` : asset.name}</h2>
+        <SourceTag source={isLive(asset.dataSource) ? 'live' : 'measured'} />
+        {!isLive(asset.dataSource) && <Tag $tone="neutral"><Icon name="clock" size={12} />Historical replay · not live</Tag>}
+        <Tag>Condition {asset.operatingCondition.id}: {asset.operatingCondition.rpm} rpm · {asset.operatingCondition.radialLoadKN} kN</Tag>
+        <span className="num" style={{ fontSize: 12, color: T.muted }}>{asset.records} recordings · 1 per minute</span>
+        {assets.length > 1 && <Select aria-label="Bearing asset" style={{ marginLeft: 'auto', width: 'auto' }} value={selectedId}
+          onChange={(e) => setSelectedId(e.target.value)}>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>}
+        <p>{asset.bearingType} on the {asset.testRig}. A laboratory accelerated-life test bearing, not a rice-factory machine.</p>
+      </Header>
+
+      <Grid2>
+        <Panel>
+          <PanelHeader><PanelTitle><Icon name="target" />Vibration evidence</PanelTitle><PanelMeta>measured · {evidence.detectorVersion}</PanelMeta></PanelHeader>
+          <PanelBody style={{ display: 'grid', gap: 12 }}>
+            <WarningBanner $warn={warn} $ok={evidence.status === 'no_warning'} role="status">
+              <Icon name={warn ? 'alert' : evidence.status === 'no_warning' ? 'check' : 'info'} />
+              <div><strong>{warningLabel(evidence)}</strong>
+                {evidence.firstAlarmMinute != null && <span> · since test-minute {evidence.firstAlarmMinute}, condition held in {Math.round((evidence.persistence || 0) * 100)}% of recordings since</span>}</div>
+            </WarningBanner>
+            {evidence.baseline && <Table aria-label="Baseline versus latest RMS">
+              <thead><tr><th>Axis</th><th className="num">Baseline RMS</th><th className="num">Latest RMS</th><th className="num">Ratio</th></tr></thead>
+              <tbody>
+                <tr><td>Horizontal</td><td className="num">{evidence.baseline.hRmsG.toFixed(3)} g</td><td className="num">{evidence.current.hRmsG.toFixed(3)} g</td>
+                  <td className="num">{(evidence.current.hRmsG / evidence.baseline.hRmsG).toFixed(2)}×</td></tr>
+                <tr><td>Vertical</td><td className="num">{evidence.baseline.vRmsG.toFixed(3)} g</td><td className="num">{evidence.current.vRmsG.toFixed(3)} g</td>
+                  <td className="num">{(evidence.current.vRmsG / evidence.baseline.vRmsG).toFixed(2)}×</td></tr>
+              </tbody>
+            </Table>}
+            {evidence.baseline && <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+              <Stat><StatLabel>Health indicator (worst axis)</StatLabel><StatValue $color={warn ? T.warning : T.text}>{evidence.currentHi}<StatUnit>×</StatUnit></StatValue></Stat>
+              <Stat><StatLabel>Trend, last 30 recordings</StatLabel><StatValue $size="18px">{evidence.trendLogHiPerRecording >= 0 ? '+' : ''}{evidence.trendLogHiPerRecording}<StatUnit>log-HI / rec</StatUnit></StatValue></Stat>
+              <Stat><StatLabel>Baseline recordings</StatLabel><StatValue $size="18px">{evidence.baseline.fromRecordings.join('–')}</StatValue></Stat>
+            </div>}
+            <KV>
+              <dt>Rule</dt><dd>{evidence.rule || '—'} <Tag $tone="warning" style={{ marginLeft: 4 }}>Provisional</Tag></dd>
+              <dt>Validated limit</dt><dd>No. Selected on {evidence.selectedOn?.length ?? '—'} other laboratory bearings.</dd>
+            </KV>
+            <Para>{heldOutText(evidence.heldOutEvaluation)}</Para>
+          </PanelBody>
+        </Panel>
+
+        <Panel>
+          <PanelHeader><PanelTitle><Icon name="wrench" />Inspection</PanelTitle>
+            <PanelActions>{recommendation.inspectionRecommended ? <Tag $tone="warning">Inspection recommended</Tag> : <Tag>No recommendation</Tag>}</PanelActions></PanelHeader>
+          <PanelBody style={{ display: 'grid', gap: 12 }}>
+            <Para>{recommendation.summary}</Para>
+            {recommendation.canSchedule && !planned && <form style={{ display: 'grid', gap: 8 }} onSubmit={(e) => {
+              e.preventDefault();
+              run(() => scheduleBearingInspection(asset.id, form.date, form.confirmed, form.note), 'Inspection recorded.');
+            }}>
+              <SectionLabel>{recommendation.inspectionRecommended ? 'Record the recommended inspection' : 'Record a manual inspection'}</SectionLabel>
+              <div style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 8 }}>
+                <Field>Inspection date<TextInput type="date" aria-label="Inspection date" min={todayIso()} value={form.date}
+                  onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
+                <Field>Note<TextInput aria-label="Inspection note" placeholder="Optional" value={form.note}
+                  onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
+              </div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, color: T.sub }}>
+                <input type="checkbox" checked={form.confirmed} onChange={(e) => setForm({ ...form, confirmed: e.target.checked })} style={{ marginTop: 2 }} />
+                I confirm this date after reviewing the vibration evidence. It is my decision and is not derived from the lifetime baseline.
+              </label>
+              <div><Button type="submit" $variant="primary" disabled={busy || !form.date || !form.confirmed}>Record inspection</Button></div>
+            </form>}
+            {planned && <div style={{ display: 'grid', gap: 8 }}>
+              <SectionLabel>Planned inspection</SectionLabel>
+              <Para><strong style={{ color: T.text }}>{dateLabel(planned.scheduledFor)}</strong> · operator-chosen · trigger {planned.trigger === 'vibration_warning' ? 'provisional vibration warning' : 'manual'}</Para>
+              <div style={{ display: 'grid', gridTemplateColumns: '170px auto', gap: 8, alignItems: 'end' }}>
+                <Field>New date<TextInput type="date" aria-label="New inspection date" min={todayIso()} value={form.rescheduleDate}
+                  onChange={(e) => setForm({ ...form, rescheduleDate: e.target.value })} /></Field>
+                <div><Button disabled={busy || !form.rescheduleDate} onClick={() => run(() => rescheduleMaintenance(planned.id, form.rescheduleDate), 'Inspection rescheduled.')}>Reschedule</Button></div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end' }}>
+                <Field>Findings<TextInput aria-label="Completion note" placeholder="Optional" value={form.note}
+                  onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
+                <Button disabled={busy} onClick={() => run(() => completeMaintenance(planned.id, form.note), 'Inspection completed and recorded.')}>
+                  <Icon name="check" size={14} />Mark completed</Button>
+              </div>
+            </div>}
+          </PanelBody>
+        </Panel>
+      </Grid2>
+
+      <Panel>
+        <PanelHeader><PanelTitle><Icon name="dashboard" />Measured vibration</PanelTitle>
+          <PanelMeta>{asset.sensors?.measured?.vibration_horizontal?.samplingHz / 1000} kHz accelerometers · one 1.28 s recording per minute</PanelMeta></PanelHeader>
+        {hiSeries.length ? <ChartsRow>
+          <MeasuredChart title="Health indicator" unit="× own baseline" data={hiSeries} keys={axes} threshold={threshold} alarm={evidence.firstAlarmMinute} />
+          <MeasuredChart title="RMS" unit="g" data={rmsSeries} keys={axes} alarm={evidence.firstAlarmMinute} />
+          <MeasuredChart title="Kurtosis" unit="(impulsiveness)" data={kurtSeries} keys={axes} alarm={evidence.firstAlarmMinute} />
+        </ChartsRow> : <PanelBody><Para>Needs at least 10 recordings to establish the healthy baseline.</Para></PanelBody>}
+      </Panel>
+
+      <Grid3>
+        <Panel style={{ background: T.surfaceAlt }}>
+          <PanelHeader><PanelTitle><Icon name="clock" />Statistical lifetime baseline</PanelTitle><Tag $tone="neutral">Not a vibration prediction</Tag></PanelHeader>
+          <PanelBody style={{ display: 'grid', gap: 8 }}>
+            <StatValue $size="18px" $color={T.sub}>{bearingRulText(prediction)}</StatValue>
+            <Para>{statusLabel(prediction.status)}. {prediction.summary}</Para>
+            <Para style={{ fontFamily: FONT.mono, fontSize: 11.5 }}>{asset.model?.version} · {asset.model?.selected} · trained on {(asset.model?.trainingBearings || []).join(', ')}</Para>
+          </PanelBody>
+        </Panel>
+        <Panel>
+          <PanelHeader><PanelTitle><Icon name="layers" />Sensors and calibration</PanelTitle></PanelHeader>
+          <Table>
+            <tbody>{sensorRows(asset.sensors).map((row) => (
+              <tr key={row.key}><td style={{ color: row.available ? T.text : T.muted }}>{row.label}</td>
+                <td>{row.available ? <Tag $tone="success">Measured</Tag> : <Tag>Unavailable</Tag>}</td>
+                <td style={{ color: T.sub, fontSize: 12 }}>{row.available ? row.detail : 'Not measured in this dataset'}</td></tr>
+            ))}</tbody>
+          </Table>
+          <PanelBody><Para>{calibrationText(asset.calibration)}. {asset.calibration?.note}</Para></PanelBody>
+        </Panel>
+        <Panel>
+          <PanelHeader><PanelTitle><Icon name="line" />Inspection history</PanelTitle></PanelHeader>
+          <PanelBody style={{ display: 'grid', gap: 10 }}>
+            {(asset.actions || []).length === 0 ? <Para>No inspections recorded for this bearing.</Para> : asset.actions.map((action) => (
+              <div key={action.id} style={{ display: 'grid', gap: 4, paddingBottom: 8, borderBottom: `1px solid ${T.border}` }}>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 12.5, fontWeight: 600 }}>{action.action}</strong>
+                  <Tag $tone={action.status === 'completed' ? 'success' : 'accent'}>{action.status}</Tag>
+                  {action.trigger === 'vibration_warning' ? <Tag $tone="warning">Warning</Tag> : <Tag>Manual</Tag>}
+                </div>
+                <Para>{dateLabel(action.scheduledFor)} (operator-chosen){action.evidenceAtScheduling?.currentHi != null ? ` · HI ${action.evidenceAtScheduling.currentHi}× at scheduling` : ''}</Para>
+                {(action.history || []).map((event, i) => <Para key={`${action.id}-${i}`} style={{ fontSize: 12 }}>{historyEventLabel(event)}</Para>)}
+              </div>
+            ))}
+          </PanelBody>
+        </Panel>
+      </Grid3>
+    </Page>
+  );
 }
