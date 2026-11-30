@@ -1,6 +1,6 @@
 # SurpRice improvement progress
 
-## Batch 6B — Public Cloud Deployment (complete with documented limits)
+## Batch 6B — Public Cloud Deployment (verified; push pending authentication)
 
 ### Checkpoint
 
@@ -17,13 +17,15 @@
   ESLint and production build passed. The existing large 3D vendor chunk warning remains.
 - Security review: only the verifier and documentation changed; no secret or personal file path is staged. The
   verifier uses unique temporary identities and checks sandbox ownership before deleting its own record.
-- Latest verified commits: `36fae0d` (production CSS), `2b30e37` (safe live permission verifier); final
-  documentation commit and normal push are the next steps.
+- Latest verified commits: `36fae0d` (production CSS), `2b30e37` (safe live permission verifier),
+  `8b1d1fa` (production results and limits). Normal push is pending because the local `gh` login token is invalid
+  and Git cannot obtain a username. No force-push or history rewrite was attempted.
 - Remaining limits: real bearing ingestion/inspection requires suitable redistribution permission and authorized
   ingestion credentials. Production has no bearing assets. Cold-start latency and full browser retry recovery were
   not measured in this warm-service session. The synthetic RUL model is not field-validated.
-- Exact next step after Batch 6B: obtain permitted real bearing data and credentials for a separate, authorized
-  validation session; do not start Batch 6UI Final or Batch 7 automatically.
+- Exact next step: restore local GitHub authentication and run `git push origin main`, then confirm the remote head
+  and production deployment. Later, obtain permitted real bearing data and credentials for a separate, authorized
+  validation session. Do not start Batch 6UI Final or Batch 7 automatically.
 
 ### Architecture and costs
 
