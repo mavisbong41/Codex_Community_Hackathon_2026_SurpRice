@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
-
 import hashlib
+import logging
+import os
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,7 +11,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .auth import Actor, auth_mode, current_actor, require
-from .firebase_db import init_firebase
+from .firebase_db import DatabaseUnavailable, db, init_firebase
+from .limits import BodySizeLimit, max_request_bytes
 from .implementation import implementation_readiness
 from . import ml
 from .ml import ModelUnavailable
@@ -39,13 +41,48 @@ app = FastAPI(
     description="Backend and database API for SME resilience predictive maintenance.",
 )
 
+logger = logging.getLogger("surprice")
+DEFAULT_CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+
+
+def cors_origins() -> list[str]:
+    """Exact frontend origins allowed to call the API (comma-separated CORS_ORIGINS). Wildcards are refused."""
+    origins = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",") if o.strip()]
+    if any("*" in origin for origin in origins):
+        raise RuntimeError("CORS_ORIGINS must list exact origins; wildcards are not allowed")
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=cors_origins(),
+    allow_credentials=False,  # bearer tokens, not cookies
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Ingest-Key"],
+    max_age=600,
 )
+app.add_middleware(BodySizeLimit)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+@app.exception_handler(DatabaseUnavailable)
+def database_unavailable(_request: Request, exc: DatabaseUnavailable) -> JSONResponse:
+    logger.error("Database unavailable: %s", exc)
+    return JSONResponse(status_code=503, content={"detail": "Database is not configured or unreachable"})
+
+
+@app.exception_handler(Exception)
+def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 @app.exception_handler(ModelUnavailable)
@@ -98,9 +135,9 @@ class BearingMeasurementIn(BaseModel):
     sequence: int = Field(..., description="1-based recording index; must be the next one for this asset")
     samplingRateHz: int
     unit: str
-    horizontal: list[float]
-    vertical: list[float]
-    sourceFile: str | None = None
+    horizontal: list[float] = Field(..., max_length=65_536)
+    vertical: list[float] = Field(..., max_length=65_536)
+    sourceFile: str | None = Field(default=None, max_length=200)
 
 
 class BearingInspectionIn(BaseModel):
@@ -111,12 +148,39 @@ class BearingInspectionIn(BaseModel):
 
 @app.on_event("startup")
 def startup() -> None:
-    init_firebase()
+    """Fail fast on unsafe configuration; start (and report not-ready) when only the database is missing."""
+    auth_mode()
+    cors_origins()
+    try:
+        init_firebase()
+    except DatabaseUnavailable as exc:
+        logger.error("Starting without a database: %s", exc)
 
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
+    """Liveness: the process is serving requests."""
     return {"status": "ok", "service": "surprice-predictive-maintenance"}
+
+
+@app.get("/api/ready")
+def ready() -> JSONResponse:
+    """Readiness: database reachable and model artifacts installed. 503 lists what is missing."""
+    checks: dict[str, dict] = {}
+    try:
+        list(db().collection("machines").limit(1).stream(timeout=5))
+        checks["database"] = {"ok": True}
+    except DatabaseUnavailable:
+        checks["database"] = {"ok": False, "detail": "not configured"}
+    except Exception as exc:  # unreachable, permission denied, timeout
+        logger.warning("Readiness database check failed: %s", exc)
+        checks["database"] = {"ok": False, "detail": "unreachable"}
+    checks["rulModel"] = {"ok": ml.load_artifact() is not None, "artifact": ml.MODEL_PATH.name}
+    checks["bearingModel"] = {"ok": bearing_repository.load_model() is not None, "required": False}
+    checks["bearingWarningDetector"] = {"ok": bearing_repository.load_warning_detector() is not None, "required": False}
+    checks["authMode"] = {"ok": True, "mode": auth_mode()}
+    ok = checks["database"]["ok"] and checks["rulModel"]["ok"]
+    return JSONResponse(status_code=200 if ok else 503, content={"status": "ready" if ok else "not_ready", "checks": checks})
 
 
 @app.get("/api/session")
@@ -304,6 +368,8 @@ async def ingest_bearing_csv(asset_id: str, request: Request, sequence: int, sam
                              actor: Actor = Depends(require("bearing:ingest"))) -> dict[str, Any]:
     """Ingest one recording in the XJTU-SY CSV layout: a header row, then horizontal,vertical columns in g."""
     body = await request.body()
+    if len(body) > max_request_bytes():
+        raise HTTPException(status_code=413, detail="Recording exceeds the request size limit")
     try:
         horizontal, vertical = bearing.parse_xjtu_csv_bytes(body)
     except Conflict as exc:

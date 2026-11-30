@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend.app import auth, bearing_repository, main, repository
+from backend.app import auth, bearing_repository, limits, main, repository
+from backend.app.firebase_db import DatabaseUnavailable
 from backend.tests.test_maintenance_workflow import FakeFirestore
 
 TOKENS = {
@@ -118,6 +119,43 @@ class AuthApiTests(unittest.TestCase):
         operator = self.client.get("/api/session", headers=bearer("operator-token")).json()
         self.assertIn("maintenance:write", operator["permissions"])
         self.assertNotIn("telemetry:ingest", operator["permissions"])
+
+    def test_oversized_bodies_are_rejected_before_processing(self):
+        with patch.dict(os.environ, {"MAX_REQUEST_BYTES": "1000"}):
+            response = self.client.post("/api/bearing-assets/b1/measurements/csv?sequence=1&samplingRateHz=25600&unit=g",
+                                        content=b"h,v\n" + b"0.1,0.2\n" * 500, headers={"X-Ingest-Key": INGEST_KEY,
+                                                                                    "Content-Type": "text/csv"})
+        self.assertEqual(response.status_code, 413)
+
+    def test_write_rate_limit_per_actor(self):
+        limits.WRITE_LIMITER.reset()
+        with patch.dict(os.environ, {"WRITE_RATE_PER_MINUTE": "2"}):
+            codes = [self.client.post("/api/maintenance/actions/missing/complete", json={},
+                                      headers=bearer("operator-token")).status_code for _ in range(3)]
+        self.assertEqual(codes, [404, 404, 429])
+        limits.WRITE_LIMITER.reset()
+
+    def test_readiness_reports_missing_database_without_details(self):
+        def broken():
+            raise DatabaseUnavailable("FIREBASE_CREDENTIALS=/secret/path.json not found")
+
+        with patch.object(main, "db", side_effect=broken), patch.object(repository, "db", side_effect=broken):
+            ready = self.client.get("/api/ready")
+            overview = self.client.get("/api/maintenance/overview")
+        self.assertEqual(ready.status_code, 503)
+        self.assertEqual(ready.json()["checks"]["database"], {"ok": False, "detail": "not configured"})
+        self.assertEqual(overview.status_code, 503)
+        self.assertNotIn("secret", overview.text + ready.text)
+
+    def test_cors_origins_are_explicit(self):
+        with patch.dict(os.environ, {"CORS_ORIGINS": "https://demo.example.test/, http://localhost:5173"}):
+            self.assertEqual(main.cors_origins(), ["https://demo.example.test", "http://localhost:5173"])
+        with patch.dict(os.environ, {"CORS_ORIGINS": "*"}):
+            with self.assertRaises(RuntimeError):
+                main.cors_origins()
+        preflight = self.client.options("/api/maintenance/overview", headers={
+            "Origin": "https://evil.example.test", "Access-Control-Request-Method": "POST"})
+        self.assertNotIn("access-control-allow-origin", preflight.headers)
 
     def test_local_dev_mode_requires_the_emulator(self):
         with patch.dict(os.environ, {"AUTH_MODE": "local-dev"}):

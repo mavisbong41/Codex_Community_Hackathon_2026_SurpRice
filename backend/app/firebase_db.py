@@ -19,6 +19,10 @@ class EmulatorCredential(credentials.Base):
         return AnonymousCredentials()
 
 
+class DatabaseUnavailable(RuntimeError):
+    """Firestore is not configured or cannot be initialised (HTTP 503, never a stack trace)."""
+
+
 def init_firebase() -> None:
     if firebase_admin._apps:
         return
@@ -39,7 +43,7 @@ def init_firebase() -> None:
         else:
             firebase_admin.initialize_app(credentials.ApplicationDefault(), options=options)
     except Exception as exc:
-        raise RuntimeError(
+        raise DatabaseUnavailable(
             "Firebase is not configured. Set FIREBASE_CREDENTIALS to your service-account JSON "
             "or set GOOGLE_APPLICATION_CREDENTIALS / FIRESTORE_EMULATOR_HOST before starting the backend."
         ) from exc

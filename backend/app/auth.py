@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException, Request
 
 from .firebase_db import init_firebase
+from .limits import WRITE_LIMITER, write_rate_per_minute
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "viewer": frozenset(),
@@ -112,6 +113,7 @@ def require(permission: str):
             raise _unauthorized("Sign in required for this action")
         if permission not in actor.permissions:
             raise HTTPException(status_code=403, detail=f"Your role ({actor.role}) is not allowed to perform this action")
+        WRITE_LIMITER.check(f"{actor.provider}:{actor.uid}", write_rate_per_minute(actor.role))
         return actor
 
     dependency.__name__ = f"require_{permission.replace(':', '_')}"
