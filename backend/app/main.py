@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .auth import Actor, auth_mode, current_actor, require
-from .firebase_db import DatabaseUnavailable, db, init_firebase
+from .firebase_db import DatabaseUnavailable, db, init_firebase, read_stream
 from .limits import BodySizeLimit, max_request_bytes
 from .implementation import implementation_readiness
 from . import ml
@@ -22,7 +22,7 @@ from .repository import (
     compute_prediction,
     dashboard,
     get_machine,
-    get_machines,
+    cached_machines,
     get_telemetry,
     insert_telemetry,
     latest_prediction,
@@ -75,8 +75,16 @@ async def security_headers(request: Request, call_next):
 
 @app.exception_handler(DatabaseUnavailable)
 def database_unavailable(_request: Request, exc: DatabaseUnavailable) -> JSONResponse:
-    logger.error("Database unavailable: %s", exc)
-    return JSONResponse(status_code=503, content={"detail": "Database is not configured or unreachable"})
+    logger.error("Database unavailable (%s): %s", exc.reason, exc)
+    details = {
+        "database_quota_exceeded": "Firestore quota is exhausted; retry after quota reset.",
+        "database_access_denied": "Firestore access is denied; contact the service operator.",
+        "database_not_configured": "Database is not configured on this server.",
+    }
+    return JSONResponse(status_code=503, content={
+        "detail": details.get(exc.reason, "Database did not respond in time; retry shortly."),
+        "code": exc.reason,
+    })
 
 
 @app.exception_handler(Exception)
@@ -184,10 +192,10 @@ def ready() -> JSONResponse:
     """Readiness: database reachable and model artifacts installed. 503 lists what is missing."""
     checks: dict[str, dict] = {}
     try:
-        list(db().collection("machines").limit(1).stream(timeout=5))
+        read_stream(db().collection("machines").limit(1))
         checks["database"] = {"ok": True}
-    except DatabaseUnavailable:
-        checks["database"] = {"ok": False, "detail": "not configured"}
+    except DatabaseUnavailable as exc:
+        checks["database"] = {"ok": False, "detail": exc.reason}
     except Exception as exc:  # unreachable, permission denied, timeout
         logger.warning("Readiness database check failed: %s", exc)
         checks["database"] = {"ok": False, "detail": "unreachable"}
@@ -222,7 +230,7 @@ def implementation() -> dict[str, Any]:
 
 @app.get("/api/machines")
 def machines() -> list[dict[str, Any]]:
-    return get_machines()
+    return cached_machines()
 
 
 @app.get("/api/machines/{machine_id}")

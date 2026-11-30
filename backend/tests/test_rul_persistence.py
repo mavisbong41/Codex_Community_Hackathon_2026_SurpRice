@@ -54,20 +54,20 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(mixed["rulUnit"], "mixed")
 
     def test_machine_health_does_not_invent_score_for_cycles(self):
-        machine = {"name": "Engine", "line_id": "line1", "type": "conveyor"}
-        with patch.object(repository, "get_machine", return_value=machine), \
-             patch.object(repository, "get_telemetry", return_value=[]), \
-             patch.object(repository, "latest_prediction", return_value=prediction()):
-            health = repository.machine_health("engine")
+        machine = {"id": "engine", "name": "Engine", "line_id": "line1", "type": "conveyor"}
+        fleet = {"machines": [machine], "byId": {"engine": machine}, "predictions": {"engine": prediction()},
+                 "latest": {"engine": {}}}
+        health = repository.machine_health("engine", fleet)
         self.assertIsNone(health["healthScore"])
         self.assertEqual(health["status"], "unrated")
         self.assertEqual(health["metrics"], [None] * 7)
 
     def test_dashboard_refreshes_model_unit_metadata(self):
         with patch.object(repository, "model_status") as status, \
+             patch.object(repository, "fleet_snapshot", return_value={}), \
              patch.object(repository, "asset_prediction", return_value=prediction()), \
              patch.object(repository, "asset_health", return_value={}), \
-             patch.object(repository, "get_telemetry", return_value=[]):
+             patch.object(repository, "cached_telemetry", return_value=[]):
             dashboard = repository.dashboard("engine")
         status.assert_called_once()
         self.assertEqual(dashboard["modelReadiness"]["rulUnit"], "cycles")
@@ -76,16 +76,17 @@ class PersistenceTests(unittest.TestCase):
     def test_dashboard_hides_metrics_for_legacy_prediction_basis(self):
         legacy = prediction(80, "hours", "legacy_hours")
         with patch.object(repository, "model_status"), \
+             patch.object(repository, "fleet_snapshot", return_value={}), \
              patch.object(repository, "asset_prediction", return_value=legacy), \
              patch.object(repository, "asset_health", return_value={}), \
-             patch.object(repository, "get_telemetry", return_value=[]), \
+             patch.object(repository, "cached_telemetry", return_value=[]), \
              patch.dict(repository.MODEL_READINESS, {"rulUnit": "hours", "rulBasis": "synthetic_demo"}):
             dashboard = repository.dashboard("engine")
         self.assertIsNone(dashboard["modelReadiness"]["validation"]["mae"])
 
     def test_cycle_based_maintenance_is_rejected_before_firestore_write(self):
         with patch.object(repository, "get_machine", return_value={"name": "Engine"}), \
-             patch.object(repository, "latest_prediction", return_value=prediction()), \
+             patch.object(repository, "prediction_for_write", return_value=prediction()), \
              patch.object(repository, "db") as database:
             with self.assertRaisesRegex(ValueError, "cannot be converted"):
                 repository.schedule_maintenance("engine", {})
@@ -95,7 +96,7 @@ class PersistenceTests(unittest.TestCase):
         database = MagicMock()
         database.collection.return_value.document.return_value.id = "action-1"
         with patch.object(repository, "get_machine", return_value={"name": "Conveyor"}), \
-             patch.object(repository, "latest_prediction", return_value=prediction(80, "hours", "synthetic_demo")), \
+             patch.object(repository, "prediction_for_write", return_value=prediction(80, "hours", "synthetic_demo")), \
              patch.object(repository, "db", return_value=database), \
              patch.object(repository, "utc_today", return_value=__import__("datetime").date(2026, 11, 30)):
             result = repository.schedule_maintenance("conveyor", {"scheduledFor": "2026-12-01"})

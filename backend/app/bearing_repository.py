@@ -24,7 +24,7 @@ from google.cloud.firestore_v1 import Query
 import json
 
 from . import bearing, bearing_warning
-from .firebase_db import db, doc_to_dict, docs_to_dicts
+from .firebase_db import db, doc_to_dict, docs_to_dicts, read_doc, read_stream, write_set, write_update
 from .repository import _ensure_no_active_action, _maintenance_action, _sandbox_fields, _validated_date, utc_now, visible_to
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_c1_v1.joblib"
@@ -99,7 +99,7 @@ def register_asset(asset_id: str, payload: dict) -> dict:
     source = payload.get("dataSource", "real_measured_historical_replay")
     if source not in DATA_SOURCES:
         raise ValueError(f"dataSource must be one of {sorted(DATA_SOURCES)}")
-    if _asset_ref(asset_id).get().exists:
+    if read_doc(_asset_ref(asset_id)).exists:
         raise ValueError(f"bearing asset '{asset_id}' already exists")
     doc = {
         "name": payload.get("name") or asset_id,
@@ -116,19 +116,19 @@ def register_asset(asset_id: str, payload: dict) -> dict:
         "last_sequence": 0,
         "created_at": utc_now(),
     }
-    _asset_ref(asset_id).set(doc)
+    write_set(_asset_ref(asset_id), doc)
     return asset_summary(asset_id)
 
 
 def _records(asset_id: str) -> list[dict]:
-    snapshots = list(_asset_ref(asset_id).collection("records").order_by("sequence").stream())
+    snapshots = read_stream(_asset_ref(asset_id).collection("records").order_by("sequence"))
     return docs_to_dicts(snapshots)
 
 
 def ingest(asset_id: str, sequence: int, horizontal, vertical, sampling_rate_hz, unit, source_file: str | None = None,
            raw_sha256: str | None = None) -> dict:
     """Validate one recording, store its features, and run inference on recordings up to this one."""
-    snapshot = _asset_ref(asset_id).get()
+    snapshot = read_doc(_asset_ref(asset_id))
     if not snapshot.exists:
         raise KeyError(asset_id)
     asset = doc_to_dict(snapshot)
@@ -140,13 +140,13 @@ def ingest(asset_id: str, sequence: int, horizontal, vertical, sampling_rate_hz,
     features = bearing.record_features(measurement)
     record = {**features, "source_file": source_file, "raw_sha256": raw_sha256 or _signal_sha(measurement),
               "ingested_at": utc_now()}
-    _asset_ref(asset_id).collection("records").document(f"{sequence:06d}").set(record)
-    _asset_ref(asset_id).update({"last_sequence": sequence, "updated_at": utc_now()})
+    write_set(_asset_ref(asset_id).collection("records").document(f"{sequence:06d}"), record)
+    write_update(_asset_ref(asset_id), {"last_sequence": sequence, "updated_at": utc_now()})
     history = _records(asset_id)
     prediction = bearing.predict(load_model(), history, asset["condition"])
     prediction["ts"] = utc_now()
     prediction["sequence"] = sequence
-    _asset_ref(asset_id).collection("predictions").document(f"{sequence:06d}").set(prediction)
+    write_set(_asset_ref(asset_id).collection("predictions").document(f"{sequence:06d}"), prediction)
     return {"sequence": sequence, "elapsedMinutes": features["elapsedMinutes"], "prediction": prediction}
 
 
@@ -155,19 +155,19 @@ def _signal_sha(measurement: bearing.Measurement) -> str:
 
 
 def latest_prediction(asset_id: str) -> dict | None:
-    snapshots = list(_asset_ref(asset_id).collection("predictions").order_by(
-        "sequence", direction=Query.DESCENDING).limit(1).stream())
+    snapshots = read_stream(_asset_ref(asset_id).collection("predictions").order_by(
+        "sequence", direction=Query.DESCENDING).limit(1))
     return docs_to_dicts(snapshots)[0] if snapshots else None
 
 
 def asset_actions(asset_id: str, viewer_uid: str | None = None) -> list[dict]:
-    snapshots = db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING).stream()
+    snapshots = read_stream(db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING))
     return [_maintenance_action(row) for row in docs_to_dicts(list(snapshots))
             if row.get("machine_id") == asset_id and visible_to(row, viewer_uid)]
 
 
 def asset_summary(asset_id: str, include_history: bool = False, viewer_uid: str | None = None) -> dict:
-    snapshot = _asset_ref(asset_id).get()
+    snapshot = read_doc(_asset_ref(asset_id))
     if not snapshot.exists:
         raise KeyError(asset_id)
     asset = doc_to_dict(snapshot)
@@ -223,7 +223,7 @@ def asset_summary(asset_id: str, include_history: bool = False, viewer_uid: str 
 
 def list_assets(viewer_uid: str | None = None) -> list[dict]:
     return [asset_summary(row["id"], viewer_uid=viewer_uid)
-            for row in docs_to_dicts(list(db().collection("bearing_assets").stream()))]
+            for row in docs_to_dicts(read_stream(db().collection("bearing_assets")))]
 
 
 def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: bool, note: str | None = None,
@@ -259,5 +259,5 @@ def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: b
                      "note": note or "Operator confirmed inspection date; not derived from RUL"}],
         **_sandbox_fields(actor, sandbox),
     }
-    doc.set(row)
+    write_set(doc, row)
     return _maintenance_action(row)

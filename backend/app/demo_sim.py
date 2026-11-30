@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 
 from . import profiles
-from .firebase_db import db
+from .firebase_db import db, read_doc, write_set, write_update
 
 SEED_LAST_MINUTE = 149  # backend/seed.py generates minutes 0..149
 # Seeded degradation: (start minute, minutes per unit of degradation)
@@ -77,7 +77,7 @@ def _state_ref():
 
 def status(now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
-    snapshot = _state_ref().get()
+    snapshot = read_doc(_state_ref())
     state = (snapshot.to_dict() or {}) if snapshot.exists else {}
     cfg = limits()
     today = now.date().isoformat()
@@ -114,7 +114,7 @@ def run(minutes: int, actor: dict, now: datetime | None = None) -> dict:
         raise HTTPException(status_code=429, detail=f"A simulation ran recently; the next run is available at "
                                                     f"{current['nextAvailableAt']} UTC", headers={"Retry-After": "60"})
     # Claim the slot before generating, so concurrent requests cannot both run.
-    _state_ref().set({"day": now.date().isoformat(), "runs_today": current["runsToday"] + 1,
+    write_set(_state_ref(), {"day": now.date().isoformat(), "runs_today": current["runsToday"] + 1,
                       "last_run_at": now.isoformat(timespec="seconds"), "last_by": actor, "last_minutes": minutes})
 
     machines = get_machines()
@@ -128,7 +128,7 @@ def run(minutes: int, actor: dict, now: datetime | None = None) -> dict:
             minute = start_minute + i
             rng = random.Random(f"{machine['id']}:{minute}")
             insert_telemetry(machine["id"], demo_row(machine["id"], machine["type"], minute, ts, rng))
-        db().collection("machines").document(machine["id"]).update({"demo_minute": start_minute + minutes})
+        write_update(db().collection("machines").document(machine["id"]), {"demo_minute": start_minute + minutes})
         prediction = compute_prediction(machine["id"])
         results.append({"machineId": machine["id"], "rulValue": prediction["rulValue"], "rulUnit": prediction["rulUnit"],
                         "state": prediction["state"], "modelVersion": prediction["modelVersion"]})

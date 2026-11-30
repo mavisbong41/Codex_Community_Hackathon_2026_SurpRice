@@ -202,13 +202,13 @@ class AuthApiTests(unittest.TestCase):
 
     def test_readiness_reports_missing_database_without_details(self):
         def broken():
-            raise DatabaseUnavailable("FIREBASE_CREDENTIALS=/secret/path.json not found")
+            raise DatabaseUnavailable("FIREBASE_CREDENTIALS=/secret/path.json not found", "database_not_configured")
 
         with patch.object(main, "db", side_effect=broken), patch.object(repository, "db", side_effect=broken):
             ready = self.client.get("/api/ready")
             overview = self.client.get("/api/maintenance/overview")
         self.assertEqual(ready.status_code, 503)
-        self.assertEqual(ready.json()["checks"]["database"], {"ok": False, "detail": "not configured"})
+        self.assertEqual(ready.json()["checks"]["database"], {"ok": False, "detail": "database_not_configured"})
         self.assertEqual(overview.status_code, 503)
         self.assertNotIn("secret", overview.text + ready.text)
 

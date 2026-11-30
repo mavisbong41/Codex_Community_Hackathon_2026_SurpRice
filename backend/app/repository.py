@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -9,7 +12,7 @@ from google.cloud.firestore_v1 import Query
 from google.cloud.firestore_v1 import ArrayUnion
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from .firebase_db import db, doc_to_dict, docs_to_dicts
+from .firebase_db import db, doc_to_dict, docs_to_dicts, read_doc, read_stream, write_set, write_update
 from . import profiles
 from .changepoint import calibrate_healthy_reference
 from .ml import MODEL_READINESS, MODEL_VERSION, model_status, predict
@@ -103,22 +106,21 @@ def _prediction_payload(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def get_machines() -> list[dict]:
-    rows = docs_to_dicts(list(db().collection("machines").stream()))
+    rows = docs_to_dicts(read_stream(db().collection("machines")))
     return sorted(rows, key=lambda item: (item.get("line_id", ""), item.get("type", "")))
 
 
 def get_machine(machine_id: str) -> dict | None:
-    return doc_to_dict(_machine_ref(machine_id).get())
+    return doc_to_dict(read_doc(_machine_ref(machine_id)))
 
 
 def get_telemetry_range(machine_id: str, start: str, end: str) -> list[dict]:
-    snapshots = list(
+    snapshots = read_stream(
         _machine_ref(machine_id)
         .collection("telemetry")
         .where(filter=FieldFilter("ts", ">=", start))
         .where(filter=FieldFilter("ts", "<=", end))
         .order_by("ts")
-        .stream()
     )
     rows = docs_to_dicts(snapshots)
     for row in rows:
@@ -149,23 +151,24 @@ def calibrate_machine_reference(machine_id: str, start: str, end: str, source: s
     reference["calibratedAt"] = utc_now()
     if actor:
         reference["calibratedBy"] = actor
-    _machine_ref(machine_id).update({"healthy_reference": reference})
+    write_update(_machine_ref(machine_id), {"healthy_reference": reference})
+    clear_read_cache()
     return reference
 
 
 def upsert_machine(machine: dict[str, Any]) -> None:
     machine_id = machine["id"]
     payload = {key: value for key, value in machine.items() if key != "id"}
-    _machine_ref(machine_id).set(payload)
+    write_set(_machine_ref(machine_id), payload)
+    clear_read_cache()
 
 
 def get_telemetry(machine_id: str, minutes: int = 60) -> list[dict]:
-    snapshots = list(
+    snapshots = read_stream(
         _machine_ref(machine_id)
         .collection("telemetry")
         .order_by("ts", direction=Query.DESCENDING)
         .limit(minutes)
-        .stream()
     )
     rows = docs_to_dicts(snapshots)
     rows.reverse()
@@ -187,7 +190,8 @@ def insert_telemetry(machine_id: str, payload: dict) -> dict:
         "speed": payload.get("speed"),
         "anomaly": bool(payload.get("anomaly", False)),
     }
-    _machine_ref(machine_id).collection("telemetry").document(ts.replace(":", "-")).set(row)
+    write_set(_machine_ref(machine_id).collection("telemetry").document(ts.replace(":", "-")), row)
+    clear_read_cache()
     return {"machineId": machine_id, **row, "time": _time_label(ts)}
 
 
@@ -201,25 +205,111 @@ def compute_prediction(machine_id: str) -> dict:
     result = predict(machine, history[-90:], history, machine.get("healthy_reference"))
     ts = utc_now()
     status = _status_from_state(result["state"])
-    _machine_ref(machine_id).collection("predictions").document(ts.replace(":", "-")).set(
-        {"machine_id": machine_id, "ts": ts, **_prediction_payload(result)}
-    )
-    _machine_ref(machine_id).update({"status": status})
+    write_set(_machine_ref(machine_id).collection("predictions").document(ts.replace(":", "-")),
+              {"machine_id": machine_id, "ts": ts, **_prediction_payload(result)})
+    write_update(_machine_ref(machine_id), {"status": status})
+    clear_read_cache()
     return result
 
 
-def latest_prediction(machine_id: str) -> dict:
-    snapshots = list(
+def stored_prediction(machine_id: str) -> dict | None:
+    """The newest persisted prediction, or None. Never computes or writes anything."""
+    snapshots = read_stream(
         _machine_ref(machine_id)
         .collection("predictions")
         .order_by("ts", direction=Query.DESCENDING)
         .limit(1)
-        .stream()
     )
-    if not snapshots:
-        return compute_prediction(machine_id)
-    data = docs_to_dicts(snapshots)[0]
-    return decode_prediction(data)
+    return decode_prediction(docs_to_dicts(snapshots)[0]) if snapshots else None
+
+
+def unavailable_prediction() -> dict:
+    """Shown when a machine has no stored prediction yet: no value is invented."""
+    return {
+        "rulValue": None, "rulUnit": "unavailable", "rulBasis": "none", "healthScore": None,
+        "state": "No prediction", "confidence": None, "changePoint": None, "degradation": None,
+        "reason": "No prediction has been stored for this machine yet. One is produced when telemetry is ingested "
+                  "or a simulation runs.",
+        "topFactors": [], "modelVersion": None, "available": False,
+    }
+
+
+def latest_prediction(machine_id: str) -> dict:
+    """Read path: the stored prediction or an explicit 'unavailable' record. Safe for GET requests."""
+    return stored_prediction(machine_id) or unavailable_prediction()
+
+
+def prediction_for_write(machine_id: str) -> dict:
+    """Write path (an authorised action that needs a prediction): use the stored one or compute and persist it."""
+    return stored_prediction(machine_id) or compute_prediction(machine_id)
+
+
+def latest_reading(machine_id: str) -> dict:
+    """The newest telemetry reading (one document read)."""
+    rows = get_telemetry(machine_id, 1)
+    return rows[-1] if rows else {}
+
+
+# ---------------------------------------------------------------- shared read snapshot
+# Read endpoints share one snapshot of machines, their latest prediction and latest reading, cached in-process for
+# READ_CACHE_SECONDS and cleared by every write this process makes. A refresh costs 3 reads per machine instead of
+# the ~64 the endpoints used to spend independently. Sandbox-visible maintenance actions are never cached.
+_READ_CACHE: dict = {"client": None, "at": 0.0, "fleet": None, "telemetry": {}}
+_READ_CACHE_LOCK = threading.Lock()
+
+
+def read_cache_seconds() -> float:
+    return float(os.getenv("READ_CACHE_SECONDS", 30))
+
+
+def clear_read_cache() -> None:
+    with _READ_CACHE_LOCK:
+        _READ_CACHE.update(client=None, at=0.0, fleet=None, telemetry={})
+
+
+def _cache_valid(client) -> bool:
+    return _READ_CACHE["client"] is client and time.monotonic() - _READ_CACHE["at"] < read_cache_seconds()
+
+
+def fleet_snapshot() -> dict:
+    client = db()
+    with _READ_CACHE_LOCK:
+        if _READ_CACHE["fleet"] is not None and _cache_valid(client):
+            return _READ_CACHE["fleet"]
+    machines = get_machines()
+    fleet = {
+        "machines": machines,
+        "byId": {m["id"]: m for m in machines},
+        "predictions": {m["id"]: latest_prediction(m["id"]) for m in machines},
+        "latest": {m["id"]: latest_reading(m["id"]) for m in machines},
+    }
+    with _READ_CACHE_LOCK:
+        if not _cache_valid(client):
+            _READ_CACHE.update(client=client, at=time.monotonic(), telemetry={})
+        _READ_CACHE["fleet"] = fleet
+    return fleet
+
+
+def cached_machines() -> list[dict]:
+    """Machine list for GET /api/machines: the fresh snapshot when there is one, otherwise one direct query."""
+    client = db()
+    with _READ_CACHE_LOCK:
+        if _READ_CACHE["fleet"] is not None and _cache_valid(client):
+            return _READ_CACHE["fleet"]["machines"]
+    return get_machines()
+
+
+def cached_telemetry(machine_id: str, minutes: int = 60) -> list[dict]:
+    client = db()
+    key = (machine_id, minutes)
+    with _READ_CACHE_LOCK:
+        if _cache_valid(client) and key in _READ_CACHE["telemetry"]:
+            return _READ_CACHE["telemetry"][key]
+    rows = get_telemetry(machine_id, minutes)
+    with _READ_CACHE_LOCK:
+        if _cache_valid(client):
+            _READ_CACHE["telemetry"][key] = rows
+    return rows
 
 
 def decode_prediction(data: dict) -> dict:
@@ -249,16 +339,18 @@ def decode_prediction(data: dict) -> dict:
 
 
 def _status_from_state(state: str) -> str:
+    if state == "No prediction":
+        return "pending"
     return "emergency" if state == "Impaired" else "warning" if state == "Watch" else "unrated" if state in ("Uncalibrated", "Mixed units") else "normal"
 
 
-def machine_health(machine_id: str) -> dict:
-    machine = get_machine(machine_id)
+def machine_health(machine_id: str, fleet: dict | None = None) -> dict:
+    fleet = fleet or fleet_snapshot()
+    machine = fleet["byId"].get(machine_id)
     if not machine:
         raise KeyError(machine_id)
-    telemetry = get_telemetry(machine_id, 60)
-    prediction = latest_prediction(machine_id)
-    latest = telemetry[-1] if telemetry else {}
+    prediction = fleet["predictions"][machine_id]
+    latest = fleet["latest"][machine_id]
     status = _status_from_state(prediction["state"])
     score = prediction["healthScore"]
     metrics = [max(0, min(100, score + offset)) for offset in [-5, -3, -2, 0, -1, 1, 0]] if score is not None else [None] * 7
@@ -278,9 +370,10 @@ def machine_health(machine_id: str) -> dict:
     }
 
 
-def aggregate_line(line_id: str) -> dict:
-    machines = [m for m in get_machines() if m["line_id"] == line_id]
-    health = [machine_health(m["id"]) for m in machines]
+def aggregate_line(line_id: str, fleet: dict | None = None) -> dict:
+    fleet = fleet or fleet_snapshot()
+    machines = [m for m in fleet["machines"] if m["line_id"] == line_id]
+    health = [machine_health(m["id"], fleet) for m in machines]
     if not health:
         raise KeyError(line_id)
     score = round(sum(item["healthScore"] for item in health) / len(health)) if all(item["healthScore"] is not None for item in health) else None
@@ -300,8 +393,9 @@ def aggregate_line(line_id: str) -> dict:
     }
 
 
-def aggregate_overall() -> dict:
-    lines = [aggregate_line(line_id) for line_id in LINE_IDS]
+def aggregate_overall(fleet: dict | None = None) -> dict:
+    fleet = fleet or fleet_snapshot()
+    lines = [aggregate_line(line_id, fleet) for line_id in LINE_IDS]
     score = round(sum(line["healthScore"] for line in lines) / len(lines)) if all(line["healthScore"] is not None for line in lines) else None
     status = "emergency" if any(line["status"] == "emergency" for line in lines) else "warning" if any(line["status"] == "warning" for line in lines) else "unrated" if any(line["status"] == "unrated" for line in lines) else "normal"
     return {
@@ -317,27 +411,38 @@ def aggregate_overall() -> dict:
     }
 
 
-def asset_health(asset_id: str) -> dict:
+def asset_health(asset_id: str, fleet: dict | None = None) -> dict:
+    fleet = fleet or fleet_snapshot()
     if asset_id == "overall":
-        return aggregate_overall()
+        return aggregate_overall(fleet)
     if asset_id in LINE_IDS:
-        return aggregate_line(asset_id)
-    return machine_health(asset_id)
+        return aggregate_line(asset_id, fleet)
+    return machine_health(asset_id, fleet)
 
 
-def asset_prediction(asset_id: str) -> dict:
+def asset_prediction(asset_id: str, fleet: dict | None = None) -> dict:
+    fleet = fleet or fleet_snapshot()
     if asset_id == "overall":
-        line_predictions = [asset_prediction(line_id) for line_id in LINE_IDS]
+        line_predictions = [asset_prediction(line_id, fleet) for line_id in LINE_IDS]
         worst = _least_rul(line_predictions)
+        if worst.get("available") is False:
+            return worst
         return {**worst, "reason": f"Factory risk is led by {worst['source']}."}
     if asset_id in LINE_IDS:
-        machines = [m for m in get_machines() if m["line_id"] == asset_id]
-        predictions = [{**latest_prediction(m["id"]), "source": m["name"]} for m in machines]
+        machines = [m for m in fleet["machines"] if m["line_id"] == asset_id]
+        predictions = [{**fleet["predictions"][m["id"]], "source": m["name"]} for m in machines]
         return _least_rul(predictions)
-    return {**latest_prediction(asset_id), "source": get_machine(asset_id)["name"]}
+    machine = fleet["byId"].get(asset_id)
+    if not machine:
+        raise KeyError(asset_id)
+    return {**fleet["predictions"][asset_id], "source": machine["name"]}
 
 
 def _least_rul(predictions: list[dict]) -> dict:
+    available = [item for item in predictions if item.get("available") is not False]
+    if not available:
+        return {**unavailable_prediction(), "source": "no machine with a stored prediction"}
+    predictions = available
     units = {item["rulUnit"] for item in predictions}
     if len(units) != 1 or "mixed" in units:
         return {
@@ -355,21 +460,22 @@ def dashboard(asset_id: str) -> dict:
         telemetry_source = f"{asset_id}-palletize" if asset_id != "overall" else "line3-palletize"
     else:
         telemetry_source = asset_id
-    prediction = asset_prediction(asset_id)
+    fleet = fleet_snapshot()
+    prediction = asset_prediction(asset_id, fleet)
     readiness = dict(MODEL_READINESS)
     if prediction["rulUnit"] != readiness["rulUnit"] or prediction["rulBasis"] != readiness["rulBasis"]:
         readiness.update({"rulUnit": prediction["rulUnit"], "rulBasis": prediction["rulBasis"],
                           "validation": {"mae": None, "rmse": None, "r2": None, "unit": None}})
     return {
-        "asset": asset_health(asset_id),
-        "telemetry": get_telemetry(telemetry_source, 60),
+        "asset": asset_health(asset_id, fleet),
+        "telemetry": cached_telemetry(telemetry_source, 60),
         "prediction": prediction,
         "modelReadiness": readiness,
     }
 
 
 def latest_model_run() -> dict:
-    snapshots = list(db().collection("model_runs").order_by("ts", direction=Query.DESCENDING).limit(1).stream())
+    snapshots = read_stream(db().collection("model_runs").order_by("ts", direction=Query.DESCENDING).limit(1))
     run = docs_to_dicts(snapshots)[0] if snapshots else None
     if run and "metric_unit" not in run and "mae_hours" in run:
         run = {**run, "metric_unit": "hours", "rul_unit": "hours", "rul_basis": "legacy_hours",
@@ -379,7 +485,7 @@ def latest_model_run() -> dict:
 
 def insert_model_run(payload: dict[str, Any]) -> None:
     ts = payload["ts"]
-    db().collection("model_runs").document(ts.replace(":", "-")).set(payload)
+    write_set(db().collection("model_runs").document(ts.replace(":", "-")), payload)
 
 
 def maintenance_recommendation(prediction: dict) -> dict:
@@ -387,6 +493,9 @@ def maintenance_recommendation(prediction: dict) -> dict:
     degradation = prediction.get("degradation") or {}
     level = degradation.get("level")
     note = f" {degradation['summary']}" if degradation.get("detected") else ""
+    if prediction.get("available") is False:
+        return {"priority": "review", "canSchedule": False, "degradationLevel": None,
+                "summary": "No stored prediction yet, so no maintenance date can be derived. Review manually."}
     if unit != "hours" or value is None:
         return {
             "priority": "review", "canSchedule": False, "degradationLevel": level,
@@ -428,16 +537,17 @@ def _maintenance_action(data: dict) -> dict:
 
 
 def list_maintenance_actions(viewer_uid: str | None = None) -> list[dict]:
-    snapshots = db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING).stream()
-    return [_maintenance_action(data) for data in docs_to_dicts(list(snapshots)) if visible_to(data, viewer_uid)]
+    snapshots = read_stream(db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING))
+    return [_maintenance_action(data) for data in docs_to_dicts(snapshots) if visible_to(data, viewer_uid)]
 
 
 def maintenance_overview(viewer_uid: str | None = None) -> dict:
     actions = list_maintenance_actions(viewer_uid)
+    fleet = fleet_snapshot()
     machines = []
-    for machine in get_machines():
-        prediction = latest_prediction(machine["id"])
-        health = machine_health(machine["id"])
+    for machine in fleet["machines"]:
+        prediction = fleet["predictions"][machine["id"]]
+        health = machine_health(machine["id"], fleet)
         machines.append({
             "id": machine["id"], "name": machine["name"],
             "lineId": machine["line_id"], "type": machine["type"],
@@ -465,8 +575,8 @@ def _validated_date(value: str | None) -> str:
 
 def active_action(asset_id: str, owner: str | None = None) -> dict | None:
     """The planned action for an asset in the shared plan (owner None) or in one guest's sandbox."""
-    snapshots = db().collection("maintenance_actions").where(filter=FieldFilter("machine_id", "==", asset_id)).stream()
-    return next((row for row in docs_to_dicts(list(snapshots)) if row.get("status") == "planned"
+    snapshots = read_stream(db().collection("maintenance_actions").where(filter=FieldFilter("machine_id", "==", asset_id)))
+    return next((row for row in docs_to_dicts(snapshots) if row.get("status") == "planned"
                  and row.get("sandbox_owner") == owner and not _expired(row)), None)
 
 
@@ -481,11 +591,11 @@ def _guarded_update(ref, snapshot, changes: dict) -> None:
     """Update only if the document is unchanged since ``snapshot`` was read (optimistic concurrency)."""
     update_time = getattr(snapshot, "update_time", None)
     if update_time is None:  # in-memory test double
-        ref.update(changes)
+        write_update(ref, changes)
         return
     from google.api_core.exceptions import FailedPrecondition
     try:
-        ref.update(changes, option=db().write_option(last_update_time=update_time))
+        write_update(ref, changes, option=db().write_option(last_update_time=update_time))
     except FailedPrecondition:
         raise Conflict("This maintenance action changed while it was being edited; reload and try again") from None
 
@@ -494,7 +604,7 @@ def schedule_maintenance(machine_id: str, payload: dict, actor: dict | None = No
     machine = get_machine(machine_id)
     if not machine:
         raise KeyError(machine_id)
-    prediction = latest_prediction(machine_id)
+    prediction = prediction_for_write(machine_id)
     recommendation = maintenance_recommendation(prediction)
     if not recommendation["canSchedule"]:
         raise ValueError("Cycle-based RUL cannot be converted to hours or used for time-based scheduling")
@@ -521,7 +631,7 @@ def schedule_maintenance(machine_id: str, payload: dict, actor: dict | None = No
         "history": [event],
         **_sandbox_fields(actor, sandbox),
     }
-    doc.set(row)
+    write_set(doc, row)
     return _maintenance_action(row)
 
 
@@ -529,7 +639,7 @@ def reschedule_maintenance(action_id: str, scheduled_for: str, actor: dict | Non
                            can_write_shared: bool = True) -> dict:
     scheduled_for = _validated_date(scheduled_for)
     ref = db().collection("maintenance_actions").document(action_id)
-    snapshot = ref.get()
+    snapshot = read_doc(ref)
     if not snapshot.exists:
         raise KeyError(action_id)
     action = doc_to_dict(snapshot)
@@ -541,13 +651,13 @@ def reschedule_maintenance(action_id: str, scheduled_for: str, actor: dict | Non
     now = utc_now()
     event = {"type": "rescheduled", "at": now, "from": action["scheduled_for"], "to": scheduled_for, "by": actor}
     _guarded_update(ref, snapshot, {"scheduled_for": scheduled_for, "updated_at": now, "history": ArrayUnion([event])})
-    return _maintenance_action(doc_to_dict(ref.get()))
+    return _maintenance_action(doc_to_dict(read_doc(ref)))
 
 
 def complete_maintenance(action_id: str, note: str | None = None, actor: dict | None = None,
                          can_write_shared: bool = True) -> dict:
     ref = db().collection("maintenance_actions").document(action_id)
-    snapshot = ref.get()
+    snapshot = read_doc(ref)
     if not snapshot.exists:
         raise KeyError(action_id)
     action = doc_to_dict(snapshot)
@@ -558,4 +668,4 @@ def complete_maintenance(action_id: str, note: str | None = None, actor: dict | 
     event = {"type": "completed", "at": now, "note": (note or "").strip(), "by": actor}
     _guarded_update(ref, snapshot, {"status": "completed", "completed_at": now, "updated_at": now,
                                     "history": ArrayUnion([event])})
-    return _maintenance_action(doc_to_dict(ref.get()))
+    return _maintenance_action(doc_to_dict(read_doc(ref)))

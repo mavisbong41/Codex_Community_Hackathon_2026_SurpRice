@@ -31,13 +31,13 @@ class Document:
         self._collection = collection
         self.id = doc_id
 
-    def get(self):
+    def get(self, **_kwargs):
         return Snapshot(self.id, self._collection.rows.get(self.id))
 
-    def set(self, data):
+    def set(self, data, **_kwargs):
         self._collection.rows[self.id] = copy.deepcopy(data)
 
-    def update(self, changes):
+    def update(self, changes, **_kwargs):
         row = self._collection.rows[self.id]
         for key, value in changes.items():
             if isinstance(value, ArrayUnion):
@@ -77,7 +77,7 @@ class Collection:
         self.__dict__.setdefault("_filters", []).append((key, op, value))
         return self
 
-    def stream(self):
+    def stream(self, **_kwargs):
         entries = list(self.rows.items())
         checks = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, "==": lambda a, b: a == b}
         for key, op, value in self.__dict__.pop("_filters", []):
@@ -86,6 +86,8 @@ class Collection:
             entries.sort(key=lambda item: item[1].get(self._sort_key, ""), reverse=self._reverse)
         if self._limit is not None:
             entries = entries[:self._limit]
+        # Real Firestore queries are immutable: reset so one query's order and limit never leak into the next.
+        self._sort_key, self._reverse, self._limit = None, False, None
         return [Snapshot(key, value) for key, value in entries]
 
 
