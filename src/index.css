@@ -15,15 +15,11 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: #F5F6F8;
+  background: #EDF0F4;
   overflow: hidden;
 }
 
 button {
   font-family: inherit;
   cursor: pointer;
-}
-
-button:hover {
-  border-color: #2563EB !important;
 }

@@ -1,29 +1,73 @@
+// SurpRice design tokens. "Harvest teal" brand on a cool, light industrial canvas.
+// Status colours are reserved for operational state; line hues identify production lines.
+
 export const T = {
-  bg: '#E8ECF4',
-  surface: '#FFFFFF',
-  text: '#0D1117',
-  sub: '#5C6A82',
-  muted: '#9AA5B4',
-  border: '#DDE3EF',
-  accent: '#1748C8',
-  accentM: '#3B6EF0',
-  accentL: '#EBF0FF',
-  success: '#059669',
-  danger: '#DC2626',
-  warning: '#D97706',
-  glass: 'rgba(255,255,255,0.55)',
-  glassBorder: 'rgba(255,255,255,0.85)',
+  // Surfaces
+  bg: '#EDF0F4',          // application canvas
+  surface: '#FFFFFF',     // panels
+  surfaceAlt: '#F6F8FA',  // panel headers, table headers, inset areas
+  surfaceSunk: '#E6EAF0', // wells, inactive segmented controls
+  // Ink
+  text: '#132033',
+  sub: '#45536A',
+  muted: '#727E92',
+  // Lines
+  border: '#DCE1E8',
+  borderStrong: '#C3CBD6',
+  // Brand
+  accent: '#0B6E79',      // primary actions, selection
+  accentM: '#12909D',
+  accentL: '#E2F2F3',
+  accentInk: '#08525A',
+  // Status
+  success: '#1D8A57',
+  successL: '#E4F4EC',
+  warning: '#B86E05',
+  warningL: '#FCF1DE',
+  danger: '#C2323A',
+  dangerL: '#FBE7E8',
+  info: '#2B66C8',
+  infoL: '#E6EEFB',
+  offline: '#8691A3',
+  // Legacy aliases (older components)
+  glass: '#FFFFFF',
+  glassBorder: '#DCE1E8',
 };
+
+// Production line identity colours (not status).
+export const LINE_COLORS = {
+  line1: '#2F6BD3',
+  line2: '#6B4FCB',
+  line3: '#BE4B86',
+};
+
+// Data provenance identity colours.
+export const SOURCE_COLORS = {
+  synthetic: { fg: '#5A4FB8', bg: '#EEEBFA', label: 'Synthetic demo data' },
+  benchmark: { fg: '#4B5A71', bg: '#E9EDF2', label: 'NASA simulated benchmark' },
+  measured: { fg: '#0B6E79', bg: '#E2F2F3', label: 'Real measured lab data' },
+  live: { fg: '#1D8A57', bg: '#E4F4EC', label: 'Live sensor telemetry' },
+};
+
+// Chart series palette (distinct from status colours where possible).
+export const SERIES = ['#2F6BD3', '#0B9AA6', '#6B4FCB', '#D07A1E', '#BE4B86'];
+
+export const FONT = {
+  sans: "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif",
+  mono: "'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace",
+};
+
+export const RADIUS = { sm: '4px', md: '6px', lg: '8px' };
 
 export const CAM_START = { x: 900, y: 600, z: 900 };
 export const CAM_END   = { x: 450, y: 280, z: 450 };
 
 export const STATUS_CONFIG = {
-  normal:    { label: 'Normal',         color: T.success, bg: 'rgba(5,150,105,0.08)',   border: 'rgba(5,150,105,0.2)'   },
-  warning:   { label: 'Warning',        color: T.warning, bg: 'rgba(217,119,6,0.08)',   border: 'rgba(217,119,6,0.25)'  },
-  emergency: { label: 'Emergency Stop', color: T.danger,  bg: 'rgba(220,38,38,0.08)',   border: 'rgba(220,38,38,0.25)'  },
-  offline:   { label: 'Offline',        color: T.muted,   bg: 'rgba(154,165,180,0.1)',  border: 'rgba(154,165,180,0.3)' },
-  unrated:   { label: 'Unit review',    color: T.warning, bg: 'rgba(217,119,6,0.08)',   border: 'rgba(217,119,6,0.25)'  },
+  normal:    { label: 'Normal',         color: T.success, bg: T.successL, border: 'rgba(29,138,87,0.28)' },
+  warning:   { label: 'Warning',        color: T.warning, bg: T.warningL, border: 'rgba(184,110,5,0.3)' },
+  emergency: { label: 'Critical',       color: T.danger,  bg: T.dangerL,  border: 'rgba(194,50,58,0.3)' },
+  offline:   { label: 'Offline',        color: T.offline, bg: '#EEF0F3',  border: 'rgba(134,145,163,0.35)' },
+  unrated:   { label: 'Unit review',    color: T.warning, bg: T.warningL, border: 'rgba(184,110,5,0.3)' },
 };
 
 export const STATUSES = ['normal', 'warning', 'emergency', 'offline'];

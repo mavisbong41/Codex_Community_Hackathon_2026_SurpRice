@@ -732,7 +732,7 @@ function FactoryLighting() {
   );
 }
 
-function FactoryWorld({ activePreset, selected, setSelected, showNewMachine }) {
+function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onSelectMachine }) {
   const activeSelection = showNewMachine ? null : selected;
   return (
     <>
@@ -764,7 +764,10 @@ function FactoryWorld({ activePreset, selected, setSelected, showNewMachine }) {
           key={lane.id}
           lane={lane}
           selectedId={activeSelection?.id}
-          onSelect={setSelected}
+          onSelect={(selection) => {
+            setSelected(selection);
+            if (selection?.id && onSelectMachine) onSelectMachine(selection.id);
+          }}
         />
       ))}
 
@@ -833,7 +836,7 @@ function LoadingFallback() {
   );
 }
 
-export default function FactoryScene({ mId = 'overall', showNewMachine = false }) {
+export default function FactoryScene({ mId = 'overall', showNewMachine = false, onSelectMachine }) {
   const [activePreset, setActivePreset] = useState('factory');
   const [selected, setSelected] = useState(null);
 
@@ -884,6 +887,7 @@ export default function FactoryScene({ mId = 'overall', showNewMachine = false }
             selected={selected}
             setSelected={setSelected}
             showNewMachine={showNewMachine}
+            onSelectMachine={onSelectMachine}
           />
         </Suspense>
       </Canvas>
@@ -900,30 +904,6 @@ export default function FactoryScene({ mId = 'overall', showNewMachine = false }
         </>
       )}
 
-      <TopHud>
-        <PresetBar>
-          {Object.entries(CAMERA_PRESETS).map(([key, preset]) => (
-            <PresetButton
-              key={key}
-              $active={activePreset === key}
-              onClick={() => {
-                setActivePreset(key);
-                if (key !== 'factory') setSelected(null);
-              }}
-            >
-              {preset.label}
-            </PresetButton>
-          ))}
-        </PresetBar>
-
-        <StatusHud>
-          <HudChip>R3F Digital Twin</HudChip>
-          <HudChip>3 reusable GLB lanes</HudChip>
-          <HudChip $warn={showNewMachine}>Placement {showNewMachine ? 'active' : 'standby'}</HudChip>
-        </StatusHud>
-      </TopHud>
-
-      <TelemetryPanel selected={showNewMachine ? null : selected} />
     </Shell>
   );
 }

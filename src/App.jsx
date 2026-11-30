@@ -46,7 +46,7 @@ export default function App() {
           path="/:mId/*"
           element={
             user
-              ? <MainLayout />
+              ? <MainLayout user={user} onLogout={handleLogout} />
               : <Navigate to="/login" replace />
           }
         />

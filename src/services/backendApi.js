@@ -90,3 +90,14 @@ export function scheduleBearingInspection(assetId, scheduledFor, operatorConfirm
     body: JSON.stringify({ scheduledFor, operatorConfirmed, note }),
   });
 }
+
+export function fetchMachineHealth(machineId, { signal } = {}) {
+  return maintenanceRequest(`/machines/${encodeURIComponent(machineId)}/health`, { signal });
+}
+
+export function calibrateHealthyReference(machineId, start, end) {
+  return maintenanceRequest(`/machines/${encodeURIComponent(machineId)}/healthy-reference`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ start, end }),
+  });
+}
