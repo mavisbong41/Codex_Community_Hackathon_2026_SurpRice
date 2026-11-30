@@ -1,350 +1,169 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import styled, { keyframes } from 'styled-components';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import styled from 'styled-components';
 import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceArea,
+  CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import GlassCard from '../components/ui/GlassCard';
-import { T } from '../styles/theme';
-import { getAdvisorData, actions as mockActions } from '../data/mockAdvisorData';
+import { Icon } from '../components/ui/icons';
+import {
+  Button, Callout, Panel, PanelActions, PanelBody, PanelHeader, PanelMeta, PanelTitle, SourceTag,
+  Stat, StatLabel, StatUnit, StatValue, Tag,
+} from '../components/ui/kit';
+import { SERIES, T } from '../styles/theme';
+import { actions as scenarioActions, getAdvisorData } from '../data/mockAdvisorData';
 
-// Animation for KPI number update
-const pulseNumber = keyframes`
-  0% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.7; transform: scale(1.02); color: ${T.success}; }
-  100% { opacity: 1; transform: scale(1); }
-`;
-
-const PageWrap = styled.div`
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding-bottom: 24px;
-`;
-
-const KPIGrid = styled.div`
+const Page = styled.div`
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  gap: 12px;
+  align-content: start;
 `;
 
-const KPICard = styled(GlassCard)`
-  padding: 18px 20px;
-  min-height: auto;
-`;
-
-const KPILabel = styled.div`
-  font-size: 0.56rem;
-  color: ${T.muted};
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  margin-bottom: 8px;
-  font-weight: 700;
-`;
-
-const KPIValue = styled.div`
-  font-size: 1.8rem;
-  font-weight: 300;
-  line-height: 1;
-  letter-spacing: -1px;
-  color: ${(p) => p.$color || T.text};
-  font-variant-numeric: tabular-nums;
-  animation: ${(p) => (p.$animate ? pulseNumber : 'none')} 0.6s ease;
-`;
-
-const KPISub = styled.div`
-  margin-top: 8px;
-  font-size: 0.7rem;
-  color: ${T.sub};
-`;
-
-const ChartCard = styled(GlassCard)`
-  padding: 18px 20px;
-`;
-
-const ChartHeader = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-`;
-
-const ChartTitle = styled.div`
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: ${T.muted};
-`;
-
-const SliderWrapper = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 16px;
-`;
-
-const SliderLabel = styled.span`
-  font-size: 0.65rem;
-  color: ${T.sub};
+const Strip = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  border: 1px solid ${T.border};
+  border-radius: 8px;
+  background: ${T.surface};
+  > * { padding: 10px 14px; border-right: 1px solid ${T.border}; }
+  > *:last-child { border-right: none; }
 `;
 
 const Slider = styled.input`
-  width: 200px;
+  width: 160px;
   accent-color: ${T.accent};
 `;
 
-const SliderValue = styled.span`
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: ${T.accent};
-  min-width: 40px;
-`;
-
-const ConflictBadge = styled.div`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 0.6rem;
-  font-weight: 700;
-  background: rgba(220,38,38,0.1);
-  color: ${T.danger};
-  border: 1px solid rgba(220,38,38,0.2);
-`;
-
-const ActionGrid = styled.div`
+const ActionList = styled.div`
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-  margin-top: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
 `;
 
-const ActionCard = styled(GlassCard)`
-  padding: 16px;
-  transition: transform 0.15s;
-  &:hover {
-    transform: translateY(-2px);
-  }
-`;
-
-const ActionTitle = styled.div`
-  display: flex;
-  align-items: center;
+const Action = styled.article`
+  display: grid;
   gap: 8px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: ${T.text};
-  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid ${T.border};
+  border-radius: 6px;
+  background: ${T.surfaceAlt};
+  h3 { font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  p { font-size: 12.5px; color: ${T.sub}; line-height: 1.5; }
 `;
 
-const ActionDesc = styled.div`
-  font-size: 0.7rem;
-  color: ${T.sub};
-  line-height: 1.5;
-  margin-bottom: 12px;
-`;
-
-const ActionMeta = styled.div`
+const Meta = styled.div`
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  font-size: 0.65rem;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
   color: ${T.muted};
 `;
 
-const ActionButton = styled.button`
-  width: 100%;
-  padding: 10px;
-  border-radius: 10px;
-  border: none;
-  background: ${(p) =>
-    p.$approved
-      ? 'linear-gradient(135deg, #059669, #10b981)'
-      : `linear-gradient(135deg, ${T.accent}, ${T.accentM})`};
-  color: white;
-  font-weight: 700;
-  font-size: 0.65rem;
-  cursor: ${(p) => (p.$approved ? 'default' : 'pointer')};
-  opacity: ${(p) => (p.$approved ? 0.8 : 1)};
-  transition: transform 0.1s, opacity 0.2s;
-  &:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(23,72,200,0.3);
-  }
-`;
-
-export default function AIAdvisor() {
+export default function AIAdvisor({ mId = 'overall' }) {
+  const navigate = useNavigate();
   const [multiplier, setMultiplier] = useState(1.0);
-  const [approvedActions, setApprovedActions] = useState([]);
-  const [animateKPI, setAnimateKPI] = useState(false);
+  const [reviewed, setReviewed] = useState([]);
   const data = useMemo(() => getAdvisorData(multiplier), [multiplier]);
 
-  // Update data and trigger KPI animation when slider changes
-  useEffect(() => {
-    const startTimer = window.setTimeout(() => setAnimateKPI(true), 0);
-    const timer = setTimeout(() => setAnimateKPI(false), 800);
-    return () => {
-      window.clearTimeout(startTimer);
-      clearTimeout(timer);
-    };
-  }, [multiplier]);
-
-  const chartData = data.labels.map((label, i) => ({
-    name: label,
-    capacity: data.capacity[i],
-    demand: data.demand[i],
-  }));
-
-  const handleApprove = (actionId) => {
-    setApprovedActions((prev) => [...prev, actionId]);
-  };
+  const chartData = data.labels.map((label, i) => ({ name: label, capacity: data.capacity[i], demand: data.demand[i] }));
+  const deficitDays = chartData.filter((d) => d.demand > d.capacity);
+  const firstDeficit = deficitDays[0]?.name;
+  const day15Gap = Math.round((data.demand[14] / data.capacity[14] - 1) * 100);
 
   return (
-    <PageWrap>
-      {/* KPI Cards */}
-      <KPIGrid>
-        <KPICard>
-          <KPILabel>💰 30‑Day Net Profit</KPILabel>
-          <KPIValue $animate={animateKPI}>
-            RM {data.kpi.profit30d.toLocaleString()}
-          </KPIValue>
-          <KPISub>Based on current production plan</KPISub>
-        </KPICard>
-        <KPICard>
-          <KPILabel>🛡️ AI‑Recovered Loss</KPILabel>
-          <KPIValue $color={T.success} $animate={animateKPI}>
-            RM {data.kpi.aiSaved.toLocaleString()}
-          </KPIValue>
-          <KPISub>Through optimized maintenance/procurement</KPISub>
-        </KPICard>
-        <KPICard>
-          <KPILabel>⚠️ Capacity Risk Index</KPILabel>
-          <KPIValue $color={data.kpi.riskIndex > 30 ? T.warning : T.success} $animate={animateKPI}>
-            {data.kpi.riskIndex}%
-          </KPIValue>
-          <KPISub>Probability of demand exceeding safe capacity</KPISub>
-        </KPICard>
-      </KPIGrid>
+    <Page>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <SourceTag source="scenario" title="Fixed demand and capacity curves from a scripted planning scenario" />
+        <span style={{ fontSize: 12, color: T.sub }}>
+          Planning scenario with fixed, illustrative curves. Not connected to plant telemetry, orders or finance systems.
+        </span>
+      </div>
 
-      {/* Demand vs Capacity Chart + What‑If Slider */}
-      <ChartCard>
-        <ChartHeader>
-          <ChartTitle>📈 Demand vs Safe Capacity · Next 30 Days</ChartTitle>
-          <SliderWrapper>
-            <SliderLabel>Market volatility simulation</SliderLabel>
-            <Slider
-              type="range"
-              min="0.8"
-              max="1.5"
-              step="0.05"
-              value={multiplier}
+      <Strip role="group" aria-label="Scenario summary">
+        <Stat>
+          <StatLabel>Planned 30-day profit (assumed)</StatLabel>
+          <StatValue>RM {data.kpi.profit30d.toLocaleString()}</StatValue>
+        </Stat>
+        <Stat>
+          <StatLabel>Demand change applied</StatLabel>
+          <StatValue>{multiplier >= 1 ? '+' : ''}{Math.round((multiplier - 1) * 100)}<StatUnit>%</StatUnit></StatValue>
+        </Stat>
+        <Stat>
+          <StatLabel>Days demand exceeds capacity</StatLabel>
+          <StatValue $color={deficitDays.length ? T.warning : T.success}>{deficitDays.length}<StatUnit>of 30</StatUnit></StatValue>
+        </Stat>
+        <Stat>
+          <StatLabel>First deficit day</StatLabel>
+          <StatValue>{firstDeficit || 'None'}</StatValue>
+        </Stat>
+        <Stat>
+          <StatLabel>Day 15 demand vs capacity</StatLabel>
+          <StatValue $color={day15Gap > 0 ? T.danger : T.text}>{day15Gap > 0 ? '+' : ''}{day15Gap}<StatUnit>%</StatUnit></StatValue>
+        </Stat>
+      </Strip>
+
+      <Panel>
+        <PanelHeader>
+          <PanelTitle><Icon name="line" />Demand vs safe capacity</PanelTitle>
+          <PanelMeta>next 30 days · units per day</PanelMeta>
+          <PanelActions>
+            <label htmlFor="demand-change" style={{ fontSize: 12, color: T.sub }}>Demand change</label>
+            <Slider id="demand-change" type="range" min="0.8" max="1.5" step="0.05" value={multiplier}
               onChange={(e) => setMultiplier(parseFloat(e.target.value))}
-            />
-            <SliderValue>+{Math.round((multiplier - 1) * 100)}%</SliderValue>
-          </SliderWrapper>
-        </ChartHeader>
-
-        <div style={{ width: '100%', height: 280 }}>
-          <ResponsiveContainer>
-            <LineChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(200,210,225,0.3)" />
-              <XAxis dataKey="name" tick={{ fontSize: 10, fill: T.muted }} />
-              <YAxis tick={{ fontSize: 10, fill: T.muted }} />
-              <Tooltip
-                contentStyle={{
-                  background: 'rgba(255,255,255,0.9)',
-                  border: `1px solid ${T.border}`,
-                  borderRadius: 8,
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="capacity"
-                stroke={T.accent}
-                strokeWidth={2}
-                dot={false}
-                name="Safe Capacity"
-              />
-              <Line
-                type="monotone"
-                dataKey="demand"
-                stroke="#8b5cf6"
-                strokeWidth={2.5}
-                dot={{ r: 3 }}
-                activeDot={{ r: 6 }}
-                name="Market Demand"
-              />
-              {/* Highlight areas where demand exceeds capacity */}
-              {chartData.map((entry, index) => {
-                if (entry.demand > entry.capacity) {
-                  return (
-                    <ReferenceArea
-                      key={index}
-                      x1={entry.name}
-                      x2={entry.name}
-                      y1={0}
-                      y2={Math.max(entry.demand, entry.capacity)}
-                      fill={T.danger}
-                      fillOpacity={0.12}
-                    />
-                  );
-                }
-                return null;
-              })}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Conflict hint */}
-        {data.demand[14] > data.capacity[14] && (
-          <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
-            <ConflictBadge>
-              ⚠️ Day 14 capacity deficit {Math.round((data.demand[14] - data.capacity[14]) / data.capacity[14] * 100)}%
-            </ConflictBadge>
+              aria-valuetext={`${Math.round((multiplier - 1) * 100)} percent`} />
+          </PanelActions>
+        </PanelHeader>
+        <PanelBody>
+          <div style={{ width: '100%', height: 280 }}>
+            <ResponsiveContainer>
+              <LineChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke={T.border} vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: T.muted }} interval={2} />
+                <YAxis tick={{ fontSize: 11, fill: T.muted }} width={40} />
+                <Tooltip contentStyle={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 6, fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                {deficitDays.length > 0 && (
+                  <ReferenceArea x1={deficitDays[0].name} x2={deficitDays[deficitDays.length - 1].name}
+                    fill={T.danger} fillOpacity={0.06} label={{ value: 'Deficit', position: 'insideTopRight', fontSize: 11, fill: T.danger }} />
+                )}
+                <Line type="monotone" dataKey="capacity" name="Safe capacity" stroke={SERIES[1]} strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="demand" name="Scenario demand" stroke={SERIES[2]} strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
-        )}
-      </ChartCard>
+        </PanelBody>
+      </Panel>
 
-      {/* AI Action Cards */}
-      <ChartCard>
-        <ChartHeader>
-          <ChartTitle>⚡ AI Strategic Recommendations</ChartTitle>
-        </ChartHeader>
-        <ActionGrid>
-          {mockActions.map((action) => {
-            const approved = approvedActions.includes(action.id);
-            return (
-              <ActionCard key={action.id}>
-                <ActionTitle>
-                  <span>{action.type === 'maintenance' ? '🔧' : '📦'}</span>
-                  {action.title}
-                </ActionTitle>
-                <ActionDesc>{action.description}</ActionDesc>
-                <ActionMeta>
-                  <span>💰 Cost {action.cost}</span>
-                  <span>✨ {action.impact}</span>
-                </ActionMeta>
-                <ActionButton
-                  onClick={() => handleApprove(action.id)}
-                  $approved={approved}
-                  disabled={approved}
-                >
-                  {approved ? '✅ Approved' : '▶ Approve & Create Work Order'}
-                </ActionButton>
-              </ActionCard>
-            );
-          })}
-        </ActionGrid>
-      </ChartCard>
-    </PageWrap>
+      <Panel>
+        <PanelHeader>
+          <PanelTitle><Icon name="advisor" />Scenario suggestions</PanelTitle>
+          <PanelMeta>scripted for this scenario</PanelMeta>
+        </PanelHeader>
+        <PanelBody style={{ display: 'grid', gap: 10 }}>
+          <Callout tone="info">
+            These suggestions are fixed text for the demo scenario; costs and impacts are illustrative. Marking one as reviewed is not saved
+            and does not create a work order. Real maintenance plans are on the Maintenance page.
+          </Callout>
+          <ActionList>
+            {scenarioActions.map((action) => {
+              const done = reviewed.includes(action.id);
+              return (
+                <Action key={action.id}>
+                  <h3><Icon name={action.type === 'maintenance' ? 'wrench' : 'layers'} size={14} />{action.title}</h3>
+                  <p>{action.description}</p>
+                  <Meta><span>Cost (illustrative): {action.cost}</span><span>{action.impact}</span></Meta>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {done ? <Tag $tone="success"><Icon name="check" size={12} />Reviewed (this session)</Tag>
+                      : <Button $size="sm" onClick={() => setReviewed((r) => [...r, action.id])}>Mark reviewed</Button>}
+                    {action.type === 'maintenance' && (
+                      <Button $size="sm" $variant="ghost" onClick={() => navigate(`/${mId}/maintenance`)}>Open maintenance plans</Button>
+                    )}
+                  </div>
+                </Action>
+              );
+            })}
+          </ActionList>
+        </PanelBody>
+      </Panel>
+    </Page>
   );
 }

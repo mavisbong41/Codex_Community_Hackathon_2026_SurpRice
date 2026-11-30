@@ -47,6 +47,7 @@ export const SOURCE_COLORS = {
   benchmark: { fg: '#4B5A71', bg: '#E9EDF2', label: 'NASA simulated benchmark' },
   measured: { fg: '#0B6E79', bg: '#E2F2F3', label: 'Real measured lab data' },
   live: { fg: '#1D8A57', bg: '#E4F4EC', label: 'Live sensor telemetry' },
+  scenario: { fg: '#8A5A12', bg: '#FBF1DF', label: 'Scripted scenario' },
 };
 
 // Chart series palette (distinct from status colours where possible).
