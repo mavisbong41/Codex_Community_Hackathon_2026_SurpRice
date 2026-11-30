@@ -2,7 +2,6 @@ import { createGlobalStyle } from 'styled-components';
 import { FONT, T } from './theme';
 
 const GlobalStyle = createGlobalStyle`
-  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
 
   *, *::before, *::after {
     box-sizing: border-box;
