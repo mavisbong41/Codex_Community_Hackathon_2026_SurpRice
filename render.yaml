@@ -1,0 +1,34 @@
+# Render Blueprint for the SurpRice API (FastAPI). Secrets are never stored here:
+# - Upload the Firebase service-account JSON as a Secret File named firebase-service-account.json.
+# - Set FIREBASE_PROJECT_ID and CORS_ORIGINS in the dashboard (sync: false = prompted, not committed).
+services:
+  - type: web
+    name: surprice-api
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r backend/requirements-runtime.txt
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips "*"
+    # Liveness only: /api/ready returns 503 when Firestore is unreachable, which should not trigger restarts.
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: AUTH_MODE
+        value: firebase
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+      - key: CORS_ORIGINS
+        sync: false
+      - key: INGEST_API_KEY
+        generateValue: true
+      - key: DEMO_SIM_DAILY_RUNS
+        value: "8"
+      - key: DEMO_SIM_COOLDOWN_SECONDS
+        value: "300"
+      - key: WRITE_RATE_PER_MINUTE
+        value: "30"
