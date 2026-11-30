@@ -1,22 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled, { css } from 'styled-components';
 import { NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { LINE_COLORS, STATUS_CONFIG, T } from '../../styles/theme';
 import logoSrc from '../../assets/SurpRice_logo.svg';
 
-import Dashboard from '../../pages/Dashboard';
-import AIModuleSwitcher from '../../pages/AIModuleSwitcher';
-import Maintenance from '../../pages/Maintenance';
-import AIAdvisor from '../../pages/AIAdvisor';
-import BearingMonitor from '../../pages/BearingMonitor';
 import SmartSearchBar from '../stage/SmartSearchBar';
-import TwinPanel from '../workspace/TwinPanel';
 import AssetInspector from '../workspace/AssetInspector';
 import { Icon } from '../ui/icons';
 import RoleTag from '../ui/RoleTag';
 import { useSession } from '../../context/Session';
-import { Dot, IconButton, SegmentButton, Segmented, Tag } from '../ui/kit';
+import { Dot, IconButton, LoadingBlock, SegmentButton, Segmented, Tag } from '../ui/kit';
+
+// Pages and the Three.js twin load on demand so the shell (and sign-in) do not download them up front.
+const Dashboard = lazy(() => import('../../pages/Dashboard'));
+const AIModuleSwitcher = lazy(() => import('../../pages/AIModuleSwitcher'));
+const Maintenance = lazy(() => import('../../pages/Maintenance'));
+const AIAdvisor = lazy(() => import('../../pages/AIAdvisor'));
+const BearingMonitor = lazy(() => import('../../pages/BearingMonitor'));
+const TwinPanel = lazy(() => import('../workspace/TwinPanel'));
 import { FactoryDataProvider, useFactoryData } from '../../context/FactoryData';
 import { LINES, breadcrumb, lineStatus, machineStatus, parseAsset } from '../../services/assetView';
 import {
@@ -529,10 +531,12 @@ function Shell() {
           <Workspace ref={containerRef}>
             {panes.twin && (
               <Pane $basis={twinBasis}>
+                <Suspense fallback={<LoadingBlock label="Loading 3D twin…" />}>
                 <TwinPanel mId={mId} machines={machines} currentTab={route} navigate={navigate} showNewMachine={newMachineType}
                   maximized={layout.mode === 'twin'}
                   onMaximize={() => update(layout.mode === 'twin' ? restore(layout, route) : { ...setMode(layout, route, 'twin'), previous: layout.mode })}
                   onClose={panes.content ? () => update(closePane(layout, route, 'twin')) : null} />
+                </Suspense>
               </Pane>
             )}
             {panes.twin && showContent && (
@@ -543,7 +547,7 @@ function Shell() {
             )}
             {showContent && (
               <Pane>
-                <ContentScroll>{contentPage}</ContentScroll>
+                <ContentScroll><Suspense fallback={<LoadingBlock label="Loading page…" />}>{contentPage}</Suspense></ContentScroll>
               </Pane>
             )}
             {panes.inspector && (

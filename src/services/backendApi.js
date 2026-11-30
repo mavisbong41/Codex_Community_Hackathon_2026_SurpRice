@@ -13,12 +13,8 @@ async function withAuth(options = {}) {
   return { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` } };
 }
 
-export async function fetchDashboard(assetId, { signal } = {}) {
-  const response = await fetch(`${API_BASE}/dashboard/${assetId}`, { signal });
-  if (!response.ok) {
-    throw new Error(`Dashboard API failed: ${response.status}`);
-  }
-  return response.json();
+export function fetchDashboard(assetId, { signal } = {}) {
+  return maintenanceRequest(`/dashboard/${encodeURIComponent(assetId)}`, { signal });
 }
 
 // Who the backend says the caller is: { authenticated, role, label, permissions }.
