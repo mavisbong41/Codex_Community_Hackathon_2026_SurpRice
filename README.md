@@ -8,12 +8,18 @@ SurpRice is a full-stack predictive maintenance prototype for ASEAN SME rice fac
 - API: [surprice-api-cn17.onrender.com](https://surprice-api-cn17.onrender.com) on Render Free (Singapore).
 - Database and authentication: Firebase project `surprice-af34c` on Spark.
 
-On 30 November 2026, the frontend, API health and readiness returned HTTP 200. The live permission verifier passed
-24/24 checks across viewer, guest, operator and administrator roles. An earlier operator maintenance action was read
-back with schedule, reschedule and completion history; a new guest sandbox action completed the same lifecycle,
-remained invisible to others and was removed afterward. No additional shared maintenance plan or simulation was
-created during this verification. The verifier is `backend/verify_deployment.py`; see
-[deployment notes](docs/DEPLOYMENT.md) for the exact scope and remaining limits.
+Current status and its evidence are kept in [PROGRESS.md](PROGRESS.md) (Batch 6B-Fix). In short: the deployment
+works against the real Firebase project, but the free Firestore plan allows 50,000 document reads a day, and the
+original read paths exhausted it within about an hour of one open workspace tab. Batch 6B-Fix cut the read cost of
+the main views by roughly 8-20x and made quota exhaustion fail fast with an explanation instead of hanging.
+
+Historical record: on 30 November 2026 the live permission verifier (`backend/verify_deployment.py`) passed its
+checks across viewer, guest, operator and administrator roles; see [deployment notes](docs/DEPLOYMENT.md).
+
+What the data is: factory machines run on **synthetic** telemetry from a generator (seeded once, then advanced on
+demand); RUL comes from a model trained on synthetic data and is not field-validated. NASA CMAPSS and XJTU-SY are
+public research datasets used offline for evaluation; no real bearing recordings are hosted in production. Nothing
+in the live app is a measurement from physical plant equipment.
 
 The project is aligned with **SDG 9 Target 9.4** by supporting more resilient, efficient, and data-informed industrial operations for SMEs.
 
@@ -635,13 +641,19 @@ sandbox, on-demand simulation, real-data import and rollback.
 
   | Role | Can do |
   | --- | --- |
-  | viewer (default; always for anonymous guests) | read everything |
+  | viewer (signed-in account without a role) | read everything |
+  | guest (always for anonymous sign-in) | read everything; run capped demo simulations; try maintenance and inspections in a private sandbox |
   | operator | schedule, reschedule and complete maintenance; record inspections; calibrate healthy references |
   | admin | operator rights plus telemetry and bearing ingestion and manual prediction runs |
   | ingestion key (`X-Ingest-Key`) | telemetry and bearing ingestion only |
 
 - Reads are public. Every write is checked server-side; the UI only mirrors the role the backend reports
   (`GET /api/session`).
+- Maintenance visibility: shared maintenance plans are visible to everyone. A guest's sandbox actions are visible
+  only to that guest (by Firebase uid), expire after 24 hours, never block or change the shared plan, return 404 to
+  anyone else, and guests cannot change shared plans (403).
+- GET requests never write to Firestore. A machine without a stored prediction is shown as "No prediction"; only
+  authorised writes (telemetry ingestion, simulation, scheduling) compute and store predictions.
 - Maintenance actions, history events and calibrations record who performed them.
 - Writes are rate-limited per actor, request bodies are capped, CORS allows only the origins in `CORS_ORIGINS`,
   and errors never return stack traces or configuration details.
@@ -651,14 +663,18 @@ sandbox, on-demand simulation, real-data import and rollback.
 - `backend/seed.py` resets data only on the emulator, or on a real project when `--confirm-project <id>` names it;
   `--if-empty` seeds a new database without deleting anything.
 
-Authentication has been verified against the Firebase Auth emulator only. A real Firebase project has not been
-configured or tested yet.
+Authentication is configured against the real Firebase project `surprice-af34c` (email/password and anonymous
+sign-in) and was verified live on 30 November 2026; the emulator suite covers the same rules for local development.
 
 ## Health checks
 
 - `GET /api/health`: liveness (the process is serving).
 - `GET /api/ready`: readiness. 200 when Firestore is reachable and the RUL model is installed; otherwise 503 with
-  the failing check. The backend starts without a database and reports it here instead of crashing.
+  the failing check (`database_quota_exceeded`, `database_unavailable`, `database_access_denied`,
+  `database_not_configured`). The backend starts without a database and reports it here instead of crashing.
+- Every Firestore call makes one bounded attempt (5 s reads, 10 s writes) with SDK retries disabled, so an exhausted
+  quota returns 503 in well under a second instead of hanging. Read endpoints share a 30 s in-process snapshot
+  (`READ_CACHE_SECONDS`) that every write clears.
 
 ## Environment Variables
 

@@ -49,7 +49,7 @@ Target architecture (all free tiers; nothing here requires a paid plan):
 | Service | Limit | Consequence |
 | --- | --- | --- |
 | Render free web service | 512 MB RAM, 0.1 CPU, sleeps after 15 min without traffic, ~1 min to wake, 750 instance-hours/month, may restart any time, ephemeral disk | The first request after idle is slow (the UI shows "Connecting…"). All state lives in Firestore, so restarts lose nothing. Measured backend memory: ~200 MB. |
-| Firestore (Spark) | 50k reads, 20k writes, 20k deletes per day; 1 GiB stored | On-demand simulation is capped (default 8 runs/day × ~2.2k reads). No background writer runs. |
+| Firestore (Spark) | 50k reads, 20k writes, 20k deletes per day (reset at midnight Pacific); 1 GiB stored | Reads are the binding limit. Measured cost after Batch 6B-Fix: maintenance overview 39 reads (3 within the 30 s cache), factory or machine dashboard 96 (60 cached); before it, 771 and 888. The workspace refreshes shared data every 5 minutes and not at all in hidden tabs. On-demand simulation is capped (default 8 runs/day × ~2.2k reads). When the quota is used up the API answers 503 `database_quota_exceeded` immediately and the UI says so. |
 | Firebase Authentication | Email/password and anonymous sign-in on Spark | Guests sign in anonymously; operators use accounts you create. |
 | Vercel Hobby | Non-commercial use; ~100 GB bandwidth/month | The 21 MB 3D model is cached for a week per browser. |
 

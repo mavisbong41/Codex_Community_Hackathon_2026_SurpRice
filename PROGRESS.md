@@ -1,6 +1,6 @@
 # SurpRice improvement progress
 
-## Batch 6B — Public Cloud Deployment (verified; push pending authentication)
+## Batch 6B — Public Cloud Deployment (deployed; stabilised in Batch 6B-Fix below)
 
 ### Checkpoint
 
@@ -18,14 +18,13 @@
 - Security review: only the verifier and documentation changed; no secret or personal file path is staged. The
   verifier uses unique temporary identities and checks sandbox ownership before deleting its own record.
 - Latest verified commits: `36fae0d` (production CSS), `2b30e37` (safe live permission verifier),
-  `8b1d1fa` (production results and limits). Normal push is pending because the local `gh` login token is invalid
-  and Git cannot obtain a username. No force-push or history rewrite was attempted.
+  `8b1d1fa` (production results and limits), `a6d747c` (progress note). Correction: the earlier note that the push
+  was pending GitHub authentication is outdated. At the start of Batch 6B-Fix, `origin/main` was already at `a6d747c`,
+  so those commits had been pushed normally.
 - Remaining limits: real bearing ingestion/inspection requires suitable redistribution permission and authorized
   ingestion credentials. Production has no bearing assets. Cold-start latency and full browser retry recovery were
   not measured in this warm-service session. The synthetic RUL model is not field-validated.
-- Exact next step: restore local GitHub authentication and run `git push origin main`, then confirm the remote head
-  and production deployment. Later, obtain permitted real bearing data and credentials for a separate, authorized
-  validation session. Do not start Batch 6UI Final or Batch 7 automatically.
+- Superseded: production was later found to exhaust the Firestore free read quota; see Batch 6B-Fix.
 
 ### Architecture and costs
 
