@@ -462,7 +462,7 @@ function Shell({ user, onLogout }) {
               <Icon name="factory" />{!collapsed && <span className="grow">Rice mill (all lines)</span>}
             </TreeButton>
             {!collapsed && LINES.map((line) => {
-              const open = expandedLines.has(line.id);
+              const open = expandedLines.has(line.id) || (parsed.kind === 'machine' && parsed.lineId === line.id);
               const members = machines.filter((m) => m.lineId === line.id);
               return (
                 <div key={line.id}>
