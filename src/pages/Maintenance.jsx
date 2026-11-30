@@ -3,6 +3,7 @@ import styled, { css } from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/ui/icons';
 import PermissionGate from '../components/ui/PermissionGate';
+import ApiErrorCallout from '../components/ui/ApiErrorCallout';
 import {
   Button, Callout, Dot, Field, IconButton, KV, LoadingBlock, Panel, PanelActions, PanelBody, PanelHeader, PanelMeta, PanelTitle,
   SectionLabel, SegmentButton, Segmented, SourceTag, Table, Tag, TextInput, EmptyState,
@@ -170,6 +171,7 @@ export default function Maintenance({ mId }) {
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('all');
   // Form inputs and the success message belong to the machine they were entered for.
@@ -181,9 +183,9 @@ export default function Maintenance({ mId }) {
     try {
       const data = await fetchMaintenanceOverview({ signal });
       setOverview(data);
-      setError('');
+      setLoadError(null);
     } catch (err) {
-      if (err.name !== 'AbortError') setError(err.message || 'Could not load maintenance data.');
+      if (err.name !== 'AbortError') setLoadError(err);
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -211,10 +213,8 @@ export default function Maintenance({ mId }) {
 
   if (loading) return <Panel><PanelBody><LoadingBlock label="Loading maintenance predictions and actions…" rows={5} /></PanelBody></Panel>;
   if (!overview) {
-    return <Callout tone="danger" title="Maintenance data unavailable" role="alert">
-      {error || 'The maintenance API did not respond.'}{' '}
-      <Button $size="sm" onClick={() => { setLoading(true); load(); }}>Retry</Button>
-    </Callout>;
+    return <ApiErrorCallout error={loadError || Object.assign(new Error('The maintenance API did not respond.'), { code: 'unreachable' })}
+      onRetry={() => { setLoading(true); load(); }} />;
   }
 
   const machines = overview.machines || [];

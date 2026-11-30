@@ -69,6 +69,7 @@ export const STATUS_CONFIG = {
   emergency: { label: 'Critical',       color: T.danger,  bg: T.dangerL,  border: 'rgba(194,50,58,0.3)' },
   offline:   { label: 'Offline',        color: T.offline, bg: '#EEF0F3',  border: 'rgba(134,145,163,0.35)' },
   unrated:   { label: 'Unit review',    color: T.warning, bg: T.warningL, border: 'rgba(184,110,5,0.3)' },
+  pending:   { label: 'No prediction',  color: T.offline, bg: '#EEF0F3',  border: 'rgba(134,145,163,0.35)' },
 };
 
 export const STATUSES = ['normal', 'warning', 'emergency', 'offline'];

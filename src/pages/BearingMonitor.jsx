@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Icon } from '../components/ui/icons';
 import PermissionGate from '../components/ui/PermissionGate';
+import ApiErrorCallout from '../components/ui/ApiErrorCallout';
 import {
   Button, Callout, EmptyState, Field, KV, LoadingBlock, Panel, PanelActions, PanelBody, PanelHeader, PanelMeta, PanelTitle,
   SectionLabel, Select, SourceTag, Stat, StatLabel, StatUnit, StatValue, Table, Tag, TextInput,
@@ -116,16 +117,18 @@ export default function BearingMonitor() {
   const [selectedId, setSelectedId] = useState('');
   const [asset, setAsset] = useState(null);
   const [error, setError] = useState('');
+  const [listError, setListError] = useState(null);
+  const [listKey, setListKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ date: '', confirmed: false, note: '', message: '', rescheduleDate: '' });
 
   useEffect(() => {
     const controller = new AbortController();
     fetchBearingAssets({ signal: controller.signal })
-      .then((list) => { setAssets(list); if (list.length) setSelectedId((current) => current || list[0].id); })
-      .catch((err) => { if (err.name !== 'AbortError') setError(err.message); });
+      .then((list) => { setAssets(list); setListError(null); if (list.length) setSelectedId((current) => current || list[0].id); })
+      .catch((err) => { if (err.name !== 'AbortError') setListError(err); });
     return () => controller.abort();
-  }, []);
+  }, [listKey]);
 
   const loadAsset = useCallback(async (id, signal) => {
     if (!id) return;
@@ -157,7 +160,7 @@ export default function BearingMonitor() {
     }
   }
 
-  if (error && !assets) return <Callout tone="danger" title="Bearing data unavailable" role="alert">{error}</Callout>;
+  if (listError && !assets) return <ApiErrorCallout error={listError} onRetry={() => setListKey((k) => k + 1)} />;
   if (!assets) return <Panel><PanelBody><LoadingBlock label="Loading measured bearing assets…" /></PanelBody></Panel>;
   if (!assets.length) {
     return <Panel><EmptyState icon="bearing" title="No measured bearing assets imported">

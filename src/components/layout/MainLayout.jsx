@@ -10,6 +10,7 @@ import AssetInspector from '../workspace/AssetInspector';
 import { Icon } from '../ui/icons';
 import RoleTag from '../ui/RoleTag';
 import { useSession } from '../../context/Session';
+import { describeApiError } from '../../services/apiErrors';
 import { Dot, IconButton, LoadingBlock, SegmentButton, Segmented, Tag } from '../ui/kit';
 
 // Pages and the Three.js twin load on demand so the shell (and sign-in) do not download them up front.
@@ -326,7 +327,7 @@ function Shell() {
   const location = useLocation();
   const { mId = 'overall' } = useParams();
   const route = location.pathname.split('/')[2] || 'dashboard';
-  const { machines, overview, alerts, error, loading, updatedAt, bearingAssets, refresh } = useFactoryData();
+  const { machines, overview, alerts, failure, stale, loading, updatedAt, bearingAssets, refresh } = useFactoryData();
   const parsed = parseAsset(mId);
   const factoryRoute = route !== 'bearing';
 
@@ -424,8 +425,9 @@ function Shell() {
           <SearchSlot><SmartSearchBar mId={mId} currentTab={route === 'bearing' ? 'dashboard' : route} navigate={navigate} /></SearchSlot>
           <TopRight>
             <BackendState title={updatedAt ? `Last refreshed ${updatedAt.toLocaleTimeString()}` : ''}>
-              <Dot $color={error ? T.danger : loading ? T.offline : T.success} />
-              {error ? 'Backend offline' : loading ? 'Connecting…' : `API connected · ${updatedAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+              <Dot $color={failure ? (describeApiError(failure)?.kind === 'starting' ? T.warning : T.danger) : loading ? T.offline : T.success} />
+              {failure ? `${describeApiError(failure)?.title}${stale ? ' · showing last data' : ''}`
+                : loading ? 'Connecting…' : `API connected · ${updatedAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
             </BackendState>
             <div style={{ position: 'relative' }} ref={alertsRef}>
               <IconButton aria-label={`Alerts (${alerts.length})`} title="Alerts from backend evidence" $active={alertsOpen}
@@ -557,7 +559,7 @@ function Shell() {
                   onPointerDown={startInspDrag} onKeyDown={keyResize('inspector', -1)}
                   onDoubleClick={() => update(resize(layout, 'inspector', 0.24))} />
                 <Pane $basis={inspectorBasis}>
-                  <AssetInspector mId={mId} machines={machines} actions={overview?.actions} loading={loading} error={error}
+                  <AssetInspector mId={mId} machines={machines} actions={overview?.actions} loading={loading} failure={failure}
                     navigate={navigate} onRefresh={refresh} onClose={() => update(closePane(layout, route, 'inspector'))} />
                 </Pane>
               </>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Icon } from '../ui/icons';
 import PermissionGate from '../ui/PermissionGate';
+import ApiErrorCallout from '../ui/ApiErrorCallout';
 import {
   Button, Callout, Dot, Field, IconButton, KV, LoadingBlock, PanelActions, PanelHeader, PanelTitle, SectionLabel, SourceTag,
   Stat, StatLabel, StatUnit, StatValue, StatusTag, Tag, TextInput,
@@ -126,7 +127,7 @@ function ReferenceCalibration({ machineId, onDone }) {
   );
 }
 
-export default function AssetInspector({ mId, machines, actions = [], loading, error, navigate, onClose, onRefresh }) {
+export default function AssetInspector({ mId, machines, actions = [], loading, failure, navigate, onClose, onRefresh }) {
   const parsed = parseAsset(mId);
   const machine = machines.find((m) => m.id === mId);
   const lineMachines = parsed.lineId ? machines.filter((m) => m.lineId === parsed.lineId) : machines;
@@ -141,7 +142,7 @@ export default function AssetInspector({ mId, machines, actions = [], loading, e
       </PanelHeader>
       <Body>
         {loading && !machines.length && <LoadingBlock label="Loading asset data…" />}
-        {error && !machines.length && <Callout tone="danger" title="Backend unavailable" role="alert">{error}</Callout>}
+        {failure && !machines.length && <ApiErrorCallout error={failure} compact />}
 
         {machine ? <>
           <Block>

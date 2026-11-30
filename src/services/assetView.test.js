@@ -21,6 +21,7 @@ test('route ids parse into factory, line and machine selections', () => {
 test('machine and line status come from the prediction state', () => {
   assert.deepEqual(machines.map(machineStatus), ['normal', 'emergency', 'unrated']);
   assert.equal(machineStatus({}), 'offline');
+  assert.equal(machineStatus({ prediction: { state: 'No prediction', rulValue: null } }), 'pending');
   assert.equal(lineStatus(machines, 'line2'), 'emergency');
   assert.equal(lineStatus(machines, 'line9'), 'offline');
   assert.equal(worstStatus(['normal', 'unrated', 'warning']), 'warning');

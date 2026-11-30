@@ -92,3 +92,20 @@ test('maintenance client reports an unreachable backend and passes aborts throug
     globalThis.fetch = originalFetch;
   }
 });
+
+test('requests time out instead of hanging and keep the backend reason code', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  });
+  try {
+    const { fetchMaintenanceOverview: overview } = await import('./backendApi.js');
+    await assert.rejects(overview({ timeoutMs: 20 }), (err) => err.code === 'timeout');
+    globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({ detail: 'quota', code: 'database_quota_exceeded' }) });
+    await assert.rejects(overview(), (err) => err.status === 503 && err.code === 'database_quota_exceeded');
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    await assert.rejects(overview(), (err) => err.code === 'unreachable');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

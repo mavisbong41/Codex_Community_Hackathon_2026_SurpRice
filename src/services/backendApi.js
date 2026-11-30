@@ -40,26 +40,44 @@ function errorDetail(detail) {
   return '';
 }
 
+// No request may hang indefinitely: a free backend that is waking up can take about a minute.
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+function apiError(message, fields) {
+  return Object.assign(new Error(message), fields);
+}
+
 async function maintenanceRequest(path, options = {}) {
   if (!API_BASE) throw new Error('This build has no API address configured (VITE_API_BASE).');
+  const { signal: outer, timeoutMs = REQUEST_TIMEOUT_MS, ...rest } = options;
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  outer?.addEventListener?.('abort', onAbort);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}`, await withAuth(options));
+    response = await fetch(`${API_BASE}${path}`, { ...(await withAuth(rest)), signal: controller.signal });
   } catch (err) {
-    if (err?.name === 'AbortError') throw err;
-    throw new Error('The SurpRice API is unreachable. Check that the backend is running.', { cause: err });
+    if (timedOut) {
+      throw apiError(`The SurpRice API did not answer within ${Math.round(timeoutMs / 1000)} s.`, { code: 'timeout', cause: err });
+    }
+    if (err?.name === 'AbortError') throw err; // cancelled by the caller
+    throw apiError('The SurpRice API is unreachable.', { code: 'unreachable', cause: err });
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener?.('abort', onAbort);
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    const error = new Error(errorDetail(body.detail) || `API request failed: ${response.status}`);
-    error.status = response.status;
-    throw error;
+    throw apiError(errorDetail(body.detail) || `API request failed: ${response.status}`,
+      { status: response.status, code: body.code || null });
   }
   return response.json();
 }
 
-export function fetchMaintenanceOverview({ signal } = {}) {
-  return maintenanceRequest('/maintenance/overview', { signal });
+export function fetchMaintenanceOverview({ signal, timeoutMs } = {}) {
+  return maintenanceRequest('/maintenance/overview', { signal, timeoutMs });
 }
 
 export function rescheduleMaintenance(actionId, scheduledFor) {

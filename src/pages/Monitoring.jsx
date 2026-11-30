@@ -9,6 +9,8 @@ import {
 import { FONT, SERIES, STATUS_CONFIG, T } from '../styles/theme';
 import { fetchDashboard } from '../services/backendApi';
 import SimulationControl from '../components/workspace/SimulationControl';
+import ApiErrorCallout from '../components/ui/ApiErrorCallout';
+import { describeApiError, retryDelay } from '../services/apiErrors';
 import { formatRul, formatRulMetric, isHourBasedRul, rulBasisLabel } from '../services/rulUnits';
 import { baselineText, changePointText, degradationLevel, degradationText } from '../services/degradation';
 import { assetLabel, parseAsset } from '../services/assetView';
@@ -132,25 +134,38 @@ function ChannelChart({ channel, rows, onset }) {
 
 export default function Monitoring({ mId }) {
   const { machines, refresh } = useFactoryData();
-  const [state, setState] = useState({ data: null, error: '', loadingFor: mId });
+  const [state, setState] = useState({ data: null, error: null, loadingFor: mId });
   const [reloadKey, setReloadKey] = useState(0);
   const [showTable, setShowTable] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchDashboard(mId, { signal: controller.signal })
-      .then((data) => setState({ data, error: '', loadingFor: null }))
-      .catch((err) => { if (err.name !== 'AbortError') setState({ data: null, error: err.message, loadingFor: null }); });
+      .then((data) => setState({ data, error: null, loadingFor: null, attempt: 0 }))
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        setState((prev) => {
+          const attempt = (prev.attempt || 0) + 1;
+          const retryAt = describeApiError(err)?.retryable ? Date.now() + retryDelay(attempt - 1) : null;
+          return { data: null, error: err, loadingFor: null, attempt, retryAt };
+        });
+      });
     return () => controller.abort();
   }, [mId, reloadKey]);
+
+  // Retry transient failures (cold start, timeout, quota) automatically with back-off.
+  const retryAt = state.error ? state.retryAt : null;
+  useEffect(() => {
+    if (!retryAt) return undefined;
+    const timer = window.setTimeout(() => setReloadKey((k) => k + 1), Math.max(0, retryAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
 
   const data = state.loadingFor === mId && state.data?.asset?.id !== mId && parseAsset(mId).kind === 'machine' ? null : state.data;
   const rows = useMemo(() => data?.telemetry || [], [data]);
 
   if (state.error) {
-    return <Callout tone="danger" title="Monitoring data unavailable" role="alert">
-      {state.error}. Start the backend (<code>npm run backend</code>) with Firestore configured; this page never falls back to mock data.
-    </Callout>;
+    return <ApiErrorCallout error={state.error} nextRetryAt={retryAt} onRetry={() => setReloadKey((k) => k + 1)} />;
   }
   if (!data) return <Panel><PanelBody><LoadingBlock label="Loading asset telemetry and prediction…" rows={4} /></PanelBody></Panel>;
 

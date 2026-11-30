@@ -19,6 +19,7 @@ export function machineStatus(machine) {
   if (state === 'Watch') return 'warning';
   if (state === 'Healthy') return 'normal';
   if (state === 'Uncalibrated' || state === 'Mixed units') return 'unrated';
+  if (state === 'No prediction') return 'pending';
   return 'offline';
 }
 

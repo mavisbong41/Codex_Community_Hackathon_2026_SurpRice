@@ -4,6 +4,7 @@ import logoSrc from './assets/SurpRice_logo.svg';
 import { FactoryDataProvider, useFactoryData } from './context/FactoryData';
 import { useSession } from './context/Session';
 import RoleTag from './components/ui/RoleTag';
+import ApiErrorCallout from './components/ui/ApiErrorCallout';
 import { Icon } from './components/ui/icons';
 import {
   Button, Callout, Dot, LoadingBlock, Panel, PanelBody, PanelHeader, PanelMeta, PanelTitle, SourceTag, StatusTag, Table,
@@ -118,7 +119,7 @@ function Content() {
   const navigate = useNavigate();
   const session = useSession();
   const onLogout = async () => { await session.signOut(); navigate('/login'); };
-  const { machines, bearingAssets, alerts, loading, error, updatedAt } = useFactoryData();
+  const { machines, bearingAssets, alerts, loading, failure, refreshing, nextRetryAt, refresh, updatedAt } = useFactoryData();
   const counts = machines.reduce((acc, m) => { const s = machineStatus(m); acc[s] = (acc[s] || 0) + 1; return acc; }, {});
 
   return (
@@ -140,10 +141,8 @@ function Content() {
           <Button $variant="primary" onClick={() => navigate('/overall/dashboard')}>Open workspace<Icon name="chevronRight" size={14} /></Button>
         </Hero>
 
-        {error && !machines.length && (
-          <Callout tone="danger" title="Backend unavailable" role="alert">
-            {error}. Machine status cannot be shown until the API is reachable; the workspace will show the same message.
-          </Callout>
+        {failure && !machines.length && (
+          <ApiErrorCallout error={failure} onRetry={refresh} retrying={refreshing} nextRetryAt={nextRetryAt} />
         )}
 
         <Grid>
@@ -186,7 +185,7 @@ function Content() {
                 <PanelMeta>{alerts.length} open</PanelMeta>
               </PanelHeader>
               <PanelBody>
-                {!loading && alerts.length === 0 && !error && <p style={{ fontSize: 12.5, color: T.sub }}>No critical or due-soon recommendations and no degradation alarms.</p>}
+                {!loading && alerts.length === 0 && !failure && <p style={{ fontSize: 12.5, color: T.sub }}>No critical or due-soon recommendations and no degradation alarms.</p>}
                 {alerts.slice(0, 6).map((a) => (
                   <AlertRow key={a.id} onClick={() => navigate(a.route === 'bearing' ? '/overall/bearing' : `/${a.assetId}/${a.route}`)}>
                     <Dot as="i" $color={a.severity === 'danger' ? T.danger : T.warning} />
