@@ -1,14 +1,23 @@
 # SurpRice improvement progress
 
-## Batch 6B — Public Cloud Deployment (in progress: repository ready, external setup pending)
+## Batch 6B — Public Cloud Deployment (production verification in progress)
 
 ### Checkpoint
 
-- Deployment configuration: **complete** in the repository.
-- Application deployed: **no**. Waiting for a dedicated Firebase project (service account stays with the owner) and
-  Render access. Vercel account access is available (Hobby).
-- Production functionality verified: **no** (nothing is deployed yet). Everything below was verified locally against
-  the Firestore and Auth emulators.
+- Deployment configuration and live deployment are complete: Vercel frontend
+  `https://surprice-tau.vercel.app`, Render backend `https://surprice-api-cn17.onrender.com`, Firebase project
+  `surprice-af34c`.
+- Latest production check (30 Nov 2026): frontend, API liveness and readiness returned HTTP 200; database and model
+  readiness passed. The reusable verifier passed 24/24 live checks for viewer, guest, operator and admin boundaries,
+  unauthorized writes, guest isolation, persisted maintenance history, and sandbox schedule/reschedule/complete.
+- Existing completed shared verification action by `deploy-verifier` was read back; no duplicate shared plan or demo
+  simulation was created in this session. Five unique temporary identities and the guest sandbox record from this
+  run were removed; follow-up inspection found zero remaining Batch 6B temporary identities or sandbox records.
+- Remaining: automated suite, production build, security review, documentation, and final push. Real bearing
+  ingestion/inspection requires owner-authorized dataset and ingestion credentials; cold-start latency was not
+  measured during this warm production check.
+- Latest verified commit before this checkpoint: `36fae0d`; next step: commit the live verifier, then run tests and
+  update final deployment documentation.
 
 ### Architecture and costs
 
@@ -42,7 +51,7 @@
 - Browser: guest sign-in → "Guest sandbox" role; simulation advanced the telemetry window by 10 minutes with model
   inference and enforced the shared cooldown; guest scheduled maintenance into the sandbox with notice and tag.
 
-### Remaining (needs the owner)
+### Earlier setup checklist (completed before the 30 Nov production checkpoint)
 
 1. Create the Firebase project, enable Email/Password and Anonymous sign-in, register a Web app, generate a service
    account key (keep it private).
