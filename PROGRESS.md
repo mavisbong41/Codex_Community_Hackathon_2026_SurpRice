@@ -44,8 +44,9 @@
 
 - Browser at 1440×900, 1024×768 and 768×1024: all four layout modes, pointer and keyboard divider resizing with canvas resize, maximise/restore, pane close, persistence, tree/twin/route selection sync, schedule → reschedule → complete with history, bearing inspection (submit disabled until confirmed), healthy-reference calibration success and 422 path, alerts popover (Escape and outside click), backend-unavailable state, keyboard focus ring.
 - Screenshots: `docs/screenshots/batch-6ui/`.
-- Backend 112 tests OK; frontend 33 tests OK; ESLint clean; production build OK (existing large-chunk warning for Three.js).
+- Backend 112 tests OK; frontend 34 tests OK; ESLint clean; production build OK (existing large-chunk warning for Three.js).
 - All UI verification wrote only to the local Firestore emulator (`demo-surprice-ui`).
+- Security review: no secrets, credentials, raw data or personal details added; no `dangerouslySetInnerHTML`. The maintenance CSV export now neutralises spreadsheet formulas in free-text fields (pre-existing issue).
 
 ### Limitations
 
