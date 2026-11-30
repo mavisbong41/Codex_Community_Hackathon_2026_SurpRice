@@ -2,6 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import logoSrc from './assets/SurpRice_logo.svg';
 import { FactoryDataProvider, useFactoryData } from './context/FactoryData';
+import { useSession } from './context/Session';
+import RoleTag from './components/ui/RoleTag';
 import { Icon } from './components/ui/icons';
 import {
   Button, Callout, Dot, LoadingBlock, Panel, PanelBody, PanelHeader, PanelMeta, PanelTitle, SourceTag, StatusTag, Table,
@@ -107,13 +109,15 @@ const ROUTES = [
   ['simulate', 'Simulators', 'Parametric what-if tools; outputs follow from assumed inputs.', '/overall/ai-prediction'],
 ];
 
-function userName(user) {
-  if (!user || user.email === 'guest') return 'Review Guest';
-  return (user.email.split('@')[0] || 'Operator').replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+function displayName(session) {
+  if (session.isGuest) return 'Guest';
+  return (session.label.split('@')[0] || 'Operator').replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function Content({ user, onLogout }) {
+function Content() {
   const navigate = useNavigate();
+  const session = useSession();
+  const onLogout = async () => { await session.signOut(); navigate('/login'); };
   const { machines, bearingAssets, alerts, loading, error, updatedAt } = useFactoryData();
   const counts = machines.reduce((acc, m) => { const s = machineStatus(m); acc[s] = (acc[s] || 0) + 1; return acc; }, {});
 
@@ -123,14 +127,14 @@ function Content({ user, onLogout }) {
         <img src={logoSrc} alt="" />
         <strong>SurpRice</strong>
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: T.sub }}>
-          <Icon name="user" size={14} />{userName(user)}
+          <Icon name="user" size={14} />{session.label}<RoleTag session={session} />
           <Button $size="sm" $variant="ghost" onClick={onLogout}><Icon name="logout" size={14} />Sign out</Button>
         </span>
       </Top>
       <Main>
         <Hero>
           <div>
-            <h1>Welcome, {userName(user)}</h1>
+            <h1>Welcome, {displayName(session)}</h1>
             <p>Current factory state from the prediction service. Factory machines run on synthetic demo telemetry; the bearing assets replay real laboratory measurements.</p>
           </div>
           <Button $variant="primary" onClick={() => navigate('/overall/dashboard')}>Open workspace<Icon name="chevronRight" size={14} /></Button>
@@ -219,6 +223,6 @@ function Content({ user, onLogout }) {
   );
 }
 
-export default function WelcomePage(props) {
-  return <FactoryDataProvider><Content {...props} /></FactoryDataProvider>;
+export default function WelcomePage() {
+  return <FactoryDataProvider><Content /></FactoryDataProvider>;
 }

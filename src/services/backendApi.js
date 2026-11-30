@@ -1,5 +1,18 @@
 const API_BASE = import.meta.env?.VITE_API_BASE || "http://127.0.0.1:8000/api";
 
+// Supplies the signed-in user's Firebase ID token (or null). Set by firebaseClient when auth is configured.
+let tokenProvider = async () => null;
+
+export function setAuthTokenProvider(provider) {
+  tokenProvider = provider || (async () => null);
+}
+
+async function withAuth(options = {}) {
+  const token = await tokenProvider().catch(() => null);
+  if (!token) return options;
+  return { ...options, headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` } };
+}
+
 export async function fetchDashboard(assetId, { signal } = {}) {
   const response = await fetch(`${API_BASE}/dashboard/${assetId}`, { signal });
   if (!response.ok) {
@@ -8,24 +21,9 @@ export async function fetchDashboard(assetId, { signal } = {}) {
   return response.json();
 }
 
-export async function fetchImplementationReadiness({ signal } = {}) {
-  const response = await fetch(`${API_BASE}/implementation`, { signal });
-  if (!response.ok) {
-    throw new Error(`Implementation API failed: ${response.status}`);
-  }
-  return response.json();
-}
-
-export async function postTelemetry(machineId, payload) {
-  const response = await fetch(`${API_BASE}/machines/${machineId}/telemetry`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) {
-    throw new Error(`Telemetry API failed: ${response.status}`);
-  }
-  return response.json();
+// Who the backend says the caller is: { authenticated, role, label, permissions }.
+export function fetchSession({ signal } = {}) {
+  return maintenanceRequest('/session', { signal });
 }
 
 export async function scheduleMaintenance(machineId, payload = {}) {
@@ -46,14 +44,16 @@ function errorDetail(detail) {
 async function maintenanceRequest(path, options = {}) {
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}`, options);
+    response = await fetch(`${API_BASE}${path}`, await withAuth(options));
   } catch (err) {
     if (err?.name === 'AbortError') throw err;
-    throw new Error('Maintenance API is unreachable. Check that the backend is running.', { cause: err });
+    throw new Error('The SurpRice API is unreachable. Check that the backend is running.', { cause: err });
   }
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(errorDetail(body.detail) || `Maintenance API failed: ${response.status}`);
+    const error = new Error(errorDetail(body.detail) || `API request failed: ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }

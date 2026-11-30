@@ -47,6 +47,7 @@ test('dates and lifecycle events render without timezone shifts', () => {
   assert.equal(todayIso(new Date(2026, 0, 7, 23, 30)), '2026-01-07');
   assert.equal(historyEventLabel({ type: 'scheduled', at: 'T1', scheduledFor: '2026-12-05' }), 'T1: scheduled for 2026-12-05');
   assert.equal(historyEventLabel({ type: 'rescheduled', at: 'T2', from: '2026-12-05', to: '2026-12-07' }), 'T2: rescheduled from 2026-12-05 to 2026-12-07');
+  assert.equal(historyEventLabel({ type: 'completed', at: 'T3', note: 'ok', by: { label: 'op@example.test' } }), 'T3: completed · ok · by op@example.test');
   assert.equal(historyEventLabel({ type: 'completed', at: 'T3', note: 'Bearing replaced' }), 'T3: completed · Bearing replaced');
 });
 

@@ -54,6 +54,7 @@ export function historyEventLabel(event) {
   else if (event.scheduledFor) parts.push(`for ${event.scheduledFor}`);
   let label = parts.join(' ');
   if (event.note) label += ` · ${event.note}`;
+  if (event.by?.label) label += ` · by ${event.by.label}`;
   return label;
 }
 

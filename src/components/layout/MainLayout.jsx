@@ -15,6 +15,8 @@ import SmartSearchBar from '../stage/SmartSearchBar';
 import TwinPanel from '../workspace/TwinPanel';
 import AssetInspector from '../workspace/AssetInspector';
 import { Icon } from '../ui/icons';
+import RoleTag from '../ui/RoleTag';
+import { useSession } from '../../context/Session';
 import { Dot, IconButton, SegmentButton, Segmented, Tag } from '../ui/kit';
 import useAnomalyMode from '../../hooks/useAnomalyMode';
 import { AnomalyContext } from '../../context/AnomalyContext';
@@ -343,7 +345,8 @@ function useDivider(containerRef, onFraction, fromRight = false) {
   return [active, start];
 }
 
-function Shell({ user, onLogout }) {
+function Shell() {
+  const session = useSession();
   const navigate = useNavigate();
   const location = useLocation();
   const { mId = 'overall' } = useParams();
@@ -474,8 +477,8 @@ function Shell({ user, onLogout }) {
                 ))}
               </Popover>}
             </div>
-            <UserChip><Icon name="user" />{user?.email === 'guest' ? 'Review guest' : user?.email || 'Operator'}</UserChip>
-            <IconButton aria-label="Sign out" title="Sign out" onClick={() => { onLogout?.(); navigate('/login'); }}><Icon name="logout" /></IconButton>
+            <UserChip><Icon name="user" />{session.label}<RoleTag session={session} /></UserChip>
+            <IconButton aria-label="Sign out" title="Sign out" onClick={async () => { await session.signOut(); navigate('/login'); }}><Icon name="logout" /></IconButton>
           </TopRight>
         </TopBar>
 
@@ -603,10 +606,10 @@ function Shell({ user, onLogout }) {
   );
 }
 
-export default function MainLayout({ user, onLogout }) {
+export default function MainLayout() {
   return (
     <FactoryDataProvider>
-      <Shell user={user} onLogout={onLogout} />
+      <Shell />
     </FactoryDataProvider>
   );
 }

@@ -1,6 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { completeMaintenance, fetchMaintenanceOverview, rescheduleMaintenance, scheduleMaintenance } from './backendApi.js';
+import {
+  completeMaintenance, fetchMaintenanceOverview, rescheduleMaintenance, scheduleMaintenance, setAuthTokenProvider,
+} from './backendApi.js';
+
+test('requests carry the signed-in user token, and none when signed out', async () => {
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, options = {}) => {
+    seen.push(options.headers?.Authorization);
+    return { ok: true, json: async () => ({}) };
+  };
+  try {
+    await scheduleMaintenance('m1', { scheduledFor: '2026-12-03' });
+    setAuthTokenProvider(async () => 'id-token-1');
+    await completeMaintenance('a1', 'done');
+    setAuthTokenProvider(async () => { throw new Error('token refresh failed'); });
+    await completeMaintenance('a1', 'again');
+    assert.deepEqual(seen, [undefined, 'Bearer id-token-1', undefined]);
+  } finally {
+    setAuthTokenProvider(null);
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('authorization failures keep the backend message and status', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 403, json: async () => ({ detail: 'Your role (viewer) is not allowed to perform this action' }) });
+  try {
+    await assert.rejects(scheduleMaintenance('m1', {}), (err) => err.status === 403 && /viewer/.test(err.message));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test('maintenance client completes overview, schedule, reschedule and completion with actual API responses', async () => {
   const originalFetch = globalThis.fetch;
@@ -55,7 +87,7 @@ test('maintenance client reports an unreachable backend and passes aborts throug
     globalThis.fetch = async () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }); };
     await assert.rejects(fetchMaintenanceOverview(), { name: 'AbortError' });
     globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => { throw new SyntaxError('not json'); } });
-    await assert.rejects(completeMaintenance('action-1'), /Maintenance API failed: 500/);
+    await assert.rejects(completeMaintenance('action-1'), /API request failed: 500/);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Icon } from '../ui/icons';
+import PermissionGate from '../ui/PermissionGate';
 import {
   Button, Callout, Dot, Field, IconButton, KV, LoadingBlock, PanelActions, PanelHeader, PanelTitle, SectionLabel, SourceTag,
   Stat, StatLabel, StatUnit, StatValue, StatusTag, Tag, TextInput,
@@ -108,6 +109,7 @@ function ReferenceCalibration({ machineId, onDone }) {
         : ref ? <Muted>Calibrated from {ref.from?.slice(0, 16).replace('T', ' ')} to {ref.to?.slice(0, 16).replace('T', ' ')} UTC
         ({ref.source === 'demo_seed_known_healthy' ? 'demo seed, healthy by construction' : 'operator-confirmed period'}).</Muted>
         : <Muted>No healthy reference: degradation without a change in the window is reported as unverified.</Muted>}
+      <PermissionGate permission="reference:write" action="recalibrate the healthy reference">
       <form onSubmit={submit} style={{ display: 'grid', gap: 6 }}>
         <Muted>Recalibrate from a period you confirm was healthy (UTC, at least 30 minutes of telemetry).</Muted>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
@@ -119,6 +121,7 @@ function ReferenceCalibration({ machineId, onDone }) {
         {state.error && <Callout tone="danger" role="alert">{state.error}</Callout>}
         {state.ok && <Callout tone="success" role="status">{state.ok}</Callout>}
       </form>
+      </PermissionGate>
     </Block>
   );
 }

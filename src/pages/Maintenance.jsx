@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import styled, { css } from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/ui/icons';
+import PermissionGate from '../components/ui/PermissionGate';
 import {
   Button, Callout, Dot, Field, IconButton, KV, LoadingBlock, Panel, PanelActions, PanelBody, PanelHeader, PanelMeta, PanelTitle,
   SectionLabel, SegmentButton, Segmented, SourceTag, Table, Tag, TextInput, EmptyState,
@@ -127,7 +128,7 @@ function PlanDetail({ machine, actions, busy, current, setCurrent, run, onClose 
           <SectionLabel>{{ reschedule: 'Planned maintenance', schedule: 'Confirm a maintenance plan', review: 'Manual review required' }[mode]}</SectionLabel>
           {mode === 'review' ? <Callout tone="warning" title="No calendar scheduling">
             This prediction is not in validated operating hours (for example cycle-based), so a date cannot be derived. Review it manually.
-          </Callout> : <>
+          </Callout> : <PermissionGate permission="maintenance:write" action="schedule, reschedule or complete maintenance">
             {planned && <Para><strong style={{ color: T.text }}>{dateLabel(planned.scheduledFor)}</strong> · {planned.action}</Para>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6, alignItems: 'end' }}>
               <Field>{planned ? 'New date' : 'Maintenance date'}
@@ -143,7 +144,7 @@ function PlanDetail({ machine, actions, busy, current, setCurrent, run, onClose 
               <Button disabled={busy} onClick={() => run(() => completeMaintenance(planned.id, note), 'Maintenance completion recorded.')}>
                 <Icon name="check" size={14} />Mark completed</Button>
             </div>}
-          </>}
+          </PermissionGate>}
         </section>
         <section style={{ display: 'grid', gap: 8 }}>
           <SectionLabel>History</SectionLabel>

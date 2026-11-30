@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Icon } from '../components/ui/icons';
+import PermissionGate from '../components/ui/PermissionGate';
 import {
   Button, Callout, EmptyState, Field, KV, LoadingBlock, Panel, PanelActions, PanelBody, PanelHeader, PanelMeta, PanelTitle,
   SectionLabel, Select, SourceTag, Stat, StatLabel, StatUnit, StatValue, Table, Tag, TextInput,
@@ -228,6 +229,7 @@ export default function BearingMonitor() {
             <PanelActions>{recommendation.inspectionRecommended ? <Tag $tone="warning">Inspection recommended</Tag> : <Tag>No recommendation</Tag>}</PanelActions></PanelHeader>
           <PanelBody style={{ display: 'grid', gap: 12 }}>
             <Para>{recommendation.summary}</Para>
+            <PermissionGate permission="maintenance:write" action="record, reschedule or complete inspections">
             {recommendation.canSchedule && !planned && <form style={{ display: 'grid', gap: 8 }} onSubmit={(e) => {
               e.preventDefault();
               run(() => scheduleBearingInspection(asset.id, form.date, form.confirmed, form.note), 'Inspection recorded.');
@@ -260,6 +262,7 @@ export default function BearingMonitor() {
                   <Icon name="check" size={14} />Mark completed</Button>
               </div>
             </div>}
+            </PermissionGate>
           </PanelBody>
         </Panel>
       </Grid2>
