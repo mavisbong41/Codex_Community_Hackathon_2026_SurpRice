@@ -178,6 +178,21 @@ class BearingApiTests(unittest.TestCase):
         self.assertIn("already has planned", self.expect(409, partial(main.schedule_bearing_inspection, actor=TEST_ACTOR), "b1",
                                                          main.BearingInspectionIn(scheduledFor="2026-12-11", operatorConfirmed=True)))
 
+    def test_guest_inspection_is_a_private_sandbox_record(self):
+        guest = Actor(uid="guest-1", role="guest", label="Guest (anonymous)", provider="firebase_anonymous")
+        for sequence in range(1, 11):
+            main.ingest_bearing_measurement("b1", measurement(sequence), actor=TEST_ACTOR)
+        action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(
+            scheduledFor="2026-12-10", operatorConfirmed=True), actor=guest)
+        self.assertTrue(action["sandbox"])
+        self.assertEqual([a["id"] for a in main.bearing_asset("b1", viewer=guest)["actions"]], [action["id"]])
+        self.assertEqual(main.bearing_asset("b1", viewer=TEST_ACTOR)["actions"], [])
+        self.assertEqual(main.bearing_asset("b1")["actions"], [])
+        # The shared plan is still free for an operator.
+        shared = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(
+            scheduledFor="2026-12-11", operatorConfirmed=True), actor=TEST_ACTOR)
+        self.assertFalse(shared["sandbox"])
+
     def test_no_detector_installed_still_allows_manual_inspection(self):
         with patch.object(bearing_repository, "load_warning_detector", return_value=None):
             for sequence in range(1, 11):

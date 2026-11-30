@@ -25,7 +25,7 @@ import json
 
 from . import bearing, bearing_warning
 from .firebase_db import db, doc_to_dict, docs_to_dicts
-from .repository import _ensure_no_active_action, _maintenance_action, _validated_date, utc_now
+from .repository import _ensure_no_active_action, _maintenance_action, _sandbox_fields, _validated_date, utc_now, visible_to
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_c1_v1.joblib"
 WARNING_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_warning_v1.json"
@@ -160,12 +160,13 @@ def latest_prediction(asset_id: str) -> dict | None:
     return docs_to_dicts(snapshots)[0] if snapshots else None
 
 
-def asset_actions(asset_id: str) -> list[dict]:
+def asset_actions(asset_id: str, viewer_uid: str | None = None) -> list[dict]:
     snapshots = db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING).stream()
-    return [_maintenance_action(row) for row in docs_to_dicts(list(snapshots)) if row.get("machine_id") == asset_id]
+    return [_maintenance_action(row) for row in docs_to_dicts(list(snapshots))
+            if row.get("machine_id") == asset_id and visible_to(row, viewer_uid)]
 
 
-def asset_summary(asset_id: str, include_history: bool = False) -> dict:
+def asset_summary(asset_id: str, include_history: bool = False, viewer_uid: str | None = None) -> dict:
     snapshot = _asset_ref(asset_id).get()
     if not snapshot.exists:
         raise KeyError(asset_id)
@@ -200,7 +201,7 @@ def asset_summary(asset_id: str, include_history: bool = False) -> dict:
         "prediction": prediction,
         "degradationEvidence": evidence,
         "recommendation": bearing.evidence_recommendation(evidence),
-        "actions": asset_actions(asset_id),
+        "actions": asset_actions(asset_id, viewer_uid),
     }
     if include_history:
         flags = {}
@@ -220,12 +221,13 @@ def asset_summary(asset_id: str, include_history: bool = False) -> dict:
     return summary
 
 
-def list_assets() -> list[dict]:
-    return [asset_summary(row["id"]) for row in docs_to_dicts(list(db().collection("bearing_assets").stream()))]
+def list_assets(viewer_uid: str | None = None) -> list[dict]:
+    return [asset_summary(row["id"], viewer_uid=viewer_uid)
+            for row in docs_to_dicts(list(db().collection("bearing_assets").stream()))]
 
 
 def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: bool, note: str | None = None,
-                        actor: dict | None = None) -> dict:
+                        actor: dict | None = None, sandbox: bool = False) -> dict:
     """Record an operator-scheduled inspection. The date is the operator's choice, never derived from RUL.
 
     Allowed with or without an active warning or a usable RUL estimate (manual inspection); the evidence at
@@ -235,7 +237,7 @@ def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: b
         raise ValueError("operatorConfirmed must be true: an operator must choose and confirm any inspection date")
     summary = asset_summary(asset_id)
     scheduled_for = _validated_date(scheduled_for)
-    _ensure_no_active_action(asset_id)
+    _ensure_no_active_action(asset_id, (actor or {}).get("uid") if sandbox else None)
     evidence = summary["degradationEvidence"]
     prediction = summary["prediction"]
     warning = evidence.get("status") == "warning"
@@ -255,6 +257,7 @@ def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: b
         "created_by": actor,
         "history": [{"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for, "by": actor,
                      "note": note or "Operator confirmed inspection date; not derived from RUL"}],
+        **_sandbox_fields(actor, sandbox),
     }
     doc.set(row)
     return _maintenance_action(row)

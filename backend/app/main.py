@@ -16,7 +16,7 @@ from .limits import BodySizeLimit, max_request_bytes
 from .implementation import implementation_readiness
 from . import ml
 from .ml import ModelUnavailable
-from . import bearing, bearing_repository
+from . import bearing, bearing_repository, demo_sim
 from .repository import (
     calibrate_machine_reference,
     compute_prediction,
@@ -94,6 +94,22 @@ def _require_model() -> None:
     """Refuse writes that need a prediction before anything is stored, so no half-applied change remains."""
     if ml.load_artifact() is None:
         raise ModelUnavailable("RUL model artifact is not installed; this action needs a model prediction.")
+
+
+MAINTENANCE = require("maintenance:write", "sandbox:maintenance")
+
+
+def _viewer_uid(viewer) -> str | None:
+    """The caller's uid for reads (sandbox visibility); None when not signed in or called directly."""
+    return viewer.uid if isinstance(viewer, Actor) else None
+
+
+def _shared(actor: Actor) -> bool:
+    return "maintenance:write" in actor.permissions
+
+
+class SimulationIn(BaseModel):
+    minutes: int = Field(default=10, ge=1, le=60)
 
 
 class TelemetryIn(BaseModel):
@@ -284,10 +300,9 @@ def dashboard_view(asset_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/maintenance/{machine_id}/schedule")
-def maintenance_schedule(machine_id: str, payload: MaintenanceIn,
-                         actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
+def maintenance_schedule(machine_id: str, payload: MaintenanceIn, actor: Actor = Depends(MAINTENANCE)) -> dict[str, Any]:
     try:
-        return schedule_maintenance(machine_id, payload.model_dump(), actor=actor.record())
+        return schedule_maintenance(machine_id, payload.model_dump(), actor=actor.record(), sandbox=not _shared(actor))
     except KeyError:
         raise HTTPException(status_code=404, detail="Machine not found") from None
     except Conflict as exc:
@@ -297,17 +312,18 @@ def maintenance_schedule(machine_id: str, payload: MaintenanceIn,
 
 
 @app.get("/api/maintenance/overview")
-def maintenance_snapshot() -> dict[str, Any]:
-    return maintenance_overview()
+def maintenance_snapshot(viewer: Actor | None = Depends(current_actor)) -> dict[str, Any]:
+    return maintenance_overview(_viewer_uid(viewer))
 
 
 @app.patch("/api/maintenance/actions/{action_id}/reschedule")
-def reschedule_action(action_id: str, payload: RescheduleIn,
-                      actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
+def reschedule_action(action_id: str, payload: RescheduleIn, actor: Actor = Depends(MAINTENANCE)) -> dict[str, Any]:
     try:
-        return reschedule_maintenance(action_id, payload.scheduledFor, actor=actor.record())
+        return reschedule_maintenance(action_id, payload.scheduledFor, actor=actor.record(), can_write_shared=_shared(actor))
     except KeyError:
         raise HTTPException(status_code=404, detail="Maintenance action not found") from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     except Conflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
@@ -315,12 +331,13 @@ def reschedule_action(action_id: str, payload: RescheduleIn,
 
 
 @app.post("/api/maintenance/actions/{action_id}/complete")
-def complete_action(action_id: str, payload: CompleteIn,
-                    actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
+def complete_action(action_id: str, payload: CompleteIn, actor: Actor = Depends(MAINTENANCE)) -> dict[str, Any]:
     try:
-        return complete_maintenance(action_id, payload.note, actor=actor.record())
+        return complete_maintenance(action_id, payload.note, actor=actor.record(), can_write_shared=_shared(actor))
     except KeyError:
         raise HTTPException(status_code=404, detail="Maintenance action not found") from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     except Conflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
@@ -340,13 +357,13 @@ def _bearing_call(fn, *args, missing="Bearing asset not found"):
 
 
 @app.get("/api/bearing-assets")
-def bearing_assets() -> list[dict[str, Any]]:
-    return bearing_repository.list_assets()
+def bearing_assets(viewer: Actor | None = Depends(current_actor)) -> list[dict[str, Any]]:
+    return bearing_repository.list_assets(_viewer_uid(viewer))
 
 
 @app.get("/api/bearing-assets/{asset_id}")
-def bearing_asset(asset_id: str) -> dict[str, Any]:
-    return _bearing_call(bearing_repository.asset_summary, asset_id, True)
+def bearing_asset(asset_id: str, viewer: Actor | None = Depends(current_actor)) -> dict[str, Any]:
+    return _bearing_call(bearing_repository.asset_summary, asset_id, True, _viewer_uid(viewer))
 
 
 @app.post("/api/bearing-assets/{asset_id}")
@@ -382,6 +399,19 @@ async def ingest_bearing_csv(asset_id: str, request: Request, sequence: int, sam
 
 @app.post("/api/bearing-assets/{asset_id}/inspections")
 def schedule_bearing_inspection(asset_id: str, payload: BearingInspectionIn,
-                                actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
+                                actor: Actor = Depends(MAINTENANCE)) -> dict[str, Any]:
     return _bearing_call(bearing_repository.schedule_inspection, asset_id, payload.scheduledFor,
-                         payload.operatorConfirmed, payload.note, actor.record())
+                         payload.operatorConfirmed, payload.note, actor.record(), not _shared(actor))
+
+
+# ---------------------------------------------------------------- on-demand synthetic demo telemetry
+@app.get("/api/demo/simulation")
+def simulation_status() -> dict[str, Any]:
+    return demo_sim.status()
+
+
+@app.post("/api/demo/simulation")
+def run_simulation(payload: SimulationIn, actor: Actor = Depends(require("demo:simulate"))) -> dict[str, Any]:
+    """Advance the synthetic factory by a few minutes and refresh predictions with the RUL model."""
+    _require_model()
+    return demo_sim.run(payload.minutes, actor.record())

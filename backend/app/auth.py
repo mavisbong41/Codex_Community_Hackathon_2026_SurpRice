@@ -26,8 +26,11 @@ from .limits import WRITE_LIMITER, write_rate_per_minute
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "viewer": frozenset(),
-    "operator": frozenset({"maintenance:write", "reference:write"}),
-    "admin": frozenset({"maintenance:write", "reference:write", "telemetry:ingest", "bearing:ingest", "prediction:run"}),
+    # Anonymous guests: run bounded demo simulations and try maintenance in a private, expiring sandbox.
+    "guest": frozenset({"demo:simulate", "sandbox:maintenance"}),
+    "operator": frozenset({"maintenance:write", "reference:write", "demo:simulate"}),
+    "admin": frozenset({"maintenance:write", "reference:write", "telemetry:ingest", "bearing:ingest", "prediction:run",
+                        "demo:simulate"}),
     "ingest": frozenset({"telemetry:ingest", "bearing:ingest"}),
 }
 ASSIGNABLE_ROLES = ("viewer", "operator", "admin")
@@ -80,7 +83,7 @@ def actor_from_token(token: str) -> Actor:
         raise _unauthorized("Invalid or expired sign-in token")
     provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
     if provider == "anonymous":
-        return Actor(uid=uid, role="viewer", label="Guest (anonymous)", provider="firebase_anonymous")
+        return Actor(uid=uid, role="guest", label="Guest (anonymous)", provider="firebase_anonymous")
     role = claims.get("role") if claims.get("role") in ASSIGNABLE_ROLES else "viewer"
     return Actor(uid=uid, role=role, label=claims.get("email") or uid, provider="firebase")
 
@@ -104,14 +107,15 @@ def current_actor(request: Request) -> Actor | None:
     return None
 
 
-def require(permission: str):
-    """FastAPI dependency: the authenticated actor, if it holds ``permission``."""
+def require(*permissions: str):
+    """FastAPI dependency: the authenticated actor, if it holds any of ``permissions``."""
+    permission = permissions[0]
 
     def dependency(request: Request) -> Actor:
         actor = current_actor(request)
         if actor is None:
             raise _unauthorized("Sign in required for this action")
-        if permission not in actor.permissions:
+        if not actor.permissions & set(permissions):
             raise HTTPException(status_code=403, detail=f"Your role ({actor.role}) is not allowed to perform this action")
         WRITE_LIMITER.check(f"{actor.provider}:{actor.uid}", write_rate_per_minute(actor.role))
         return actor

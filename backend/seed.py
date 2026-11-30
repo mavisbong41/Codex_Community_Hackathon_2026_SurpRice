@@ -12,7 +12,6 @@ configured FIREBASE_PROJECT_ID. Bearing assets are never touched.
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import random
 import sys
@@ -26,6 +25,7 @@ if str(ROOT) not in sys.path:
 from backend.app.firebase_db import DEFAULT_PROJECT_ID, db, reset_collection, reset_subcollection
 from backend.app.ml import artifact_unit, load_artifact
 from backend.app import profiles
+from backend.app.demo_sim import demo_row
 from backend.app.repository import (
     calibrate_machine_reference, compute_prediction, insert_model_run, insert_telemetry, upsert_machine,
 )
@@ -38,35 +38,9 @@ TYPE_PROFILE = profiles.demo_telemetry()
 
 
 def generate_row(machine_id: str, machine_type: str, minute: int, ts: datetime) -> tuple:
-    p = TYPE_PROFILE[machine_type]
-    wave = math.sin(minute / 8) * 0.5
-    noise = lambda scale: random.uniform(-scale, scale)
-    degradation = 0.0
-    anomaly = 0
-
-    if machine_id == "line2-conveyor" and minute > 92:
-        degradation = (minute - 92) / 42
-        anomaly = 1 if minute in (105, 126) else 0
-    if machine_id == "line3-palletize" and minute > 70:
-        degradation = (minute - 70) / 18
-        anomaly = 1 if minute in (81, 96, 114, 132) else 0
-
-    temp = p["temp"] + wave + noise(0.45) + degradation * 6.4
-    vibration = p["vib"] + noise(0.08) + degradation * 0.72
-    load = p["load"] + math.sin(minute / 6) * 2 + noise(0.9) + degradation * 3.6
-    energy = p["energy"] + noise(0.25) + degradation * 1.2
-    speed = p["speed"] + noise(0.08 if machine_type == "conveyor" else 5)
-
-    return (
-        machine_id,
-        ts.isoformat(timespec="seconds"),
-        round(temp, 2),
-        round(max(0.1, vibration), 3),
-        round(load, 2),
-        round(energy, 2),
-        round(max(0.1, speed), 2),
-        anomaly,
-    )
+    row = demo_row(machine_id, machine_type, minute, ts, random)
+    return (machine_id, row["ts"], row["temp"], row["vibration"], row["load"], row["energy"], row["speed"],
+            int(row["anomaly"]))
 
 
 def configured_project() -> str:

@@ -31,6 +31,39 @@ class Conflict(ValueError):
 
 
 MAX_SCHEDULE_DAYS = 730
+SANDBOX_TTL_HOURS = 24
+
+
+def _sandbox_fields(actor: dict | None, sandbox: bool) -> dict:
+    """Guest actions are private to the guest's uid and expire; they never enter the shared plan."""
+    if not sandbox:
+        return {}
+    expires = datetime.now(timezone.utc) + timedelta(hours=SANDBOX_TTL_HOURS)
+    return {"sandbox_owner": (actor or {})["uid"], "expires_at": expires}
+
+
+def _expired(row: dict) -> bool:
+    expires = row.get("expires_at")
+    if expires is None:
+        return False
+    if isinstance(expires, str):
+        expires = datetime.fromisoformat(expires)
+    return expires <= datetime.now(timezone.utc)
+
+
+def visible_to(row: dict, viewer_uid: str | None) -> bool:
+    """Shared actions are visible to everyone; a sandbox action only to its owner, until it expires."""
+    owner = row.get("sandbox_owner")
+    return owner is None or (owner == viewer_uid and not _expired(row))
+
+
+def _authorize_change(action: dict, actor: dict | None, can_write_shared: bool) -> None:
+    owner = action.get("sandbox_owner")
+    if owner is not None:
+        if owner != (actor or {}).get("uid") or _expired(action):
+            raise KeyError(action["id"])  # someone else's (or an expired) sandbox action: not found
+    elif not can_write_shared:
+        raise PermissionError("Guests can change only their own sandbox actions; the shared plan needs an operator")
 
 
 def _machine_ref(machine_id: str):
@@ -388,16 +421,19 @@ def _maintenance_action(data: dict) -> dict:
         "dateSource": data.get("date_source"),
         "evidenceAtScheduling": data.get("evidence_at_scheduling"),
         "createdBy": data.get("created_by"),
+        "sandbox": data.get("sandbox_owner") is not None,
+        "expiresAt": (data["expires_at"].isoformat(timespec="seconds") if isinstance(data.get("expires_at"), datetime)
+                      else data.get("expires_at")),
     }
 
 
-def list_maintenance_actions() -> list[dict]:
+def list_maintenance_actions(viewer_uid: str | None = None) -> list[dict]:
     snapshots = db().collection("maintenance_actions").order_by("created_at", direction=Query.DESCENDING).stream()
-    return [_maintenance_action(data) for data in docs_to_dicts(list(snapshots))]
+    return [_maintenance_action(data) for data in docs_to_dicts(list(snapshots)) if visible_to(data, viewer_uid)]
 
 
-def maintenance_overview() -> dict:
-    actions = list_maintenance_actions()
+def maintenance_overview(viewer_uid: str | None = None) -> dict:
+    actions = list_maintenance_actions(viewer_uid)
     machines = []
     for machine in get_machines():
         prediction = latest_prediction(machine["id"])
@@ -427,14 +463,15 @@ def _validated_date(value: str | None) -> str:
     return value
 
 
-def active_action(asset_id: str) -> dict | None:
-    """The planned (not yet completed) action for an asset, if any. At most one may exist."""
+def active_action(asset_id: str, owner: str | None = None) -> dict | None:
+    """The planned action for an asset in the shared plan (owner None) or in one guest's sandbox."""
     snapshots = db().collection("maintenance_actions").where(filter=FieldFilter("machine_id", "==", asset_id)).stream()
-    return next((row for row in docs_to_dicts(list(snapshots)) if row.get("status") == "planned"), None)
+    return next((row for row in docs_to_dicts(list(snapshots)) if row.get("status") == "planned"
+                 and row.get("sandbox_owner") == owner and not _expired(row)), None)
 
 
-def _ensure_no_active_action(asset_id: str) -> None:
-    existing = active_action(asset_id)
+def _ensure_no_active_action(asset_id: str, owner: str | None = None) -> None:
+    existing = active_action(asset_id, owner)
     if existing:
         raise Conflict(f"{asset_id} already has planned maintenance for {existing['scheduled_for']} "
                        f"(action {existing['id']}); reschedule or complete it instead of creating another")
@@ -453,7 +490,7 @@ def _guarded_update(ref, snapshot, changes: dict) -> None:
         raise Conflict("This maintenance action changed while it was being edited; reload and try again") from None
 
 
-def schedule_maintenance(machine_id: str, payload: dict, actor: dict | None = None) -> dict:
+def schedule_maintenance(machine_id: str, payload: dict, actor: dict | None = None, sandbox: bool = False) -> dict:
     machine = get_machine(machine_id)
     if not machine:
         raise KeyError(machine_id)
@@ -463,7 +500,7 @@ def schedule_maintenance(machine_id: str, payload: dict, actor: dict | None = No
         raise ValueError("Cycle-based RUL cannot be converted to hours or used for time-based scheduling")
     priority = recommendation["priority"]
     scheduled_for = _validated_date(payload.get("scheduledFor") or utc_now()[:10])
-    _ensure_no_active_action(machine_id)
+    _ensure_no_active_action(machine_id, (actor or {}).get("uid") if sandbox else None)
     action = payload.get("action") or f"Inspect {machine['name']} based on RUL forecast"
     created_at = utc_now()
     event = {"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for, "by": actor}
@@ -482,18 +519,21 @@ def schedule_maintenance(machine_id: str, payload: dict, actor: dict | None = No
         "updated_at": created_at,
         "created_by": actor,
         "history": [event],
+        **_sandbox_fields(actor, sandbox),
     }
     doc.set(row)
     return _maintenance_action(row)
 
 
-def reschedule_maintenance(action_id: str, scheduled_for: str, actor: dict | None = None) -> dict:
+def reschedule_maintenance(action_id: str, scheduled_for: str, actor: dict | None = None,
+                           can_write_shared: bool = True) -> dict:
     scheduled_for = _validated_date(scheduled_for)
     ref = db().collection("maintenance_actions").document(action_id)
     snapshot = ref.get()
     if not snapshot.exists:
         raise KeyError(action_id)
     action = doc_to_dict(snapshot)
+    _authorize_change(action, actor, can_write_shared)
     if action["status"] != "planned":
         raise ValueError("Only planned maintenance can be rescheduled")
     if action["scheduled_for"] == scheduled_for:
@@ -504,12 +544,14 @@ def reschedule_maintenance(action_id: str, scheduled_for: str, actor: dict | Non
     return _maintenance_action(doc_to_dict(ref.get()))
 
 
-def complete_maintenance(action_id: str, note: str | None = None, actor: dict | None = None) -> dict:
+def complete_maintenance(action_id: str, note: str | None = None, actor: dict | None = None,
+                         can_write_shared: bool = True) -> dict:
     ref = db().collection("maintenance_actions").document(action_id)
     snapshot = ref.get()
     if not snapshot.exists:
         raise KeyError(action_id)
     action = doc_to_dict(snapshot)
+    _authorize_change(action, actor, can_write_shared)
     if action["status"] != "planned":
         raise ValueError("Only planned maintenance can be completed")
     now = utc_now()
