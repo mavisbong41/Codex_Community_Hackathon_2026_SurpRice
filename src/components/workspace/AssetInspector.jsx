@@ -29,6 +29,7 @@ const Body = styled.div`
   overflow: auto;
   padding: 12px 14px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-content: start;
 `;

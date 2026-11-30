@@ -18,6 +18,9 @@ const Wrap = styled.div`
   border: 1px solid ${T.border};
   border-radius: 8px;
   overflow: hidden;
+  container-type: inline-size;
+  @container (max-width: 600px) { .twin-title-text { display: none; } }
+  @container (max-width: 680px) { .twin-hint { display: none; } }
 `;
 
 const Viewport = styled.div`
@@ -84,12 +87,12 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
   return (
     <Wrap aria-label="Digital twin">
       <PanelHeader>
-        <PanelTitle><Icon name="twin" />Digital twin</PanelTitle>
+        <PanelTitle title="Digital twin"><Icon name="twin" /><span className="twin-title-text">Digital twin</span></PanelTitle>
         <Segmented role="group" aria-label="Production line">
           <SegmentButton $active={parsed.kind === 'overall'} onClick={() => go('overall')}>Factory</SegmentButton>
           {LINES.map((line) => (
-            <SegmentButton key={line.id} $active={parsed.lineId === line.id} onClick={() => go(line.id)}>
-              <Swatch $c={LINE_COLORS[line.id]} />{line.label}
+            <SegmentButton key={line.id} $active={parsed.lineId === line.id} onClick={() => go(line.id)} title={line.label} aria-label={line.label}>
+              <Swatch $c={LINE_COLORS[line.id]} />{line.label.replace('Line ', 'L')}
             </SegmentButton>
           ))}
         </Segmented>
@@ -115,7 +118,7 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
           <span style={{ color: T.text, fontWeight: 600 }}>{assetLabel(mId, machines)}</span>
           {status && <StatusTag status={status} />}
         </Overlay>
-        <Hint>Drag to orbit · wheel to zoom · click a machine to inspect</Hint>
+        <Hint className="twin-hint">Drag to orbit · wheel to zoom · click a machine to inspect</Hint>
       </Viewport>
       {assistant && health && <AiChatBox mId={mId} healthData={health} currentStatus={health.status || 'normal'} />}
     </Wrap>

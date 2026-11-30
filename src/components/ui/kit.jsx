@@ -134,6 +134,7 @@ export const SegmentButton = styled.button.attrs({ type: 'button' })`
   border-radius: 4px;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -311,6 +312,8 @@ export const Field = styled.label`
 
 const inputCss = css`
   height: 30px;
+  width: 100%;
+  min-width: 0;
   padding: 0 8px;
   border: 1px solid ${T.borderStrong};
   border-radius: 5px;

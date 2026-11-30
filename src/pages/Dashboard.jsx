@@ -1,6 +1,5 @@
-import React from "react";
-import DashboardShell from "../components/dashboard/DashboardShell";
+import Monitoring from './Monitoring';
 
 export default function Dashboard({ mId }) {
-  return <DashboardShell mId={mId} />;
+  return <Monitoring key={mId} mId={mId} />;
 }
