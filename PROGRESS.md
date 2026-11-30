@@ -1,5 +1,60 @@
 # SurpRice improvement progress
 
+## Batch 6UI — Professional Industrial UI/UX Redesign (complete)
+
+### Scope
+
+- Frontend only. No backend business logic, model, API contract or Firestore schema changes; no retraining.
+- Every page was redesigned around one design system and one multi-panel workspace shell.
+- Fabricated or decorative figures were removed or relabelled; every figure shows where it comes from.
+
+### Design system (`528e3b3`)
+
+- `src/styles/theme.js`: light industrial tokens. Teal brand accent; status colours (normal/warning/critical/unit review) used only for status; per-line identity colours; data-source colours (synthetic demo, NASA benchmark, real measured lab data, live, scripted scenario).
+- IBM Plex Sans / Mono, 13 px base, tabular numerals for values.
+- `src/components/ui/kit.jsx`: flat bordered panels, buttons, icon buttons, segmented controls, tags, `StatusTag`, `SourceTag`, stats, key-value lists, callouts, loading/empty states, tables, form fields. `icons.jsx`: inline SVG icon set (no dependency).
+- Text colours meet WCAG AA (4.5:1) on panel and canvas backgrounds (`5585c30`).
+
+### Workspace shell and layouts (`528e3b3`, `5585c30`)
+
+- Top bar: search, API connection state, alerts derived only from backend evidence (critical/due-soon recommendations, detected degradation, bearing warnings), user, sign out.
+- Sidebar: navigation, factory asset tree (factory → line → machine with status) and laboratory assets. Collapsible; preference persisted. Auto-collapses below 1000 px viewport without overwriting the preference.
+- Layout modes per route (`src/services/workspaceLayout.js`, tested): twin + page + inspector, twin + page, page only, twin only. Dashboard defaults to three panels, simulators/advisor to two, maintenance and real bearing data to page only.
+- Draggable dividers (pointer and keyboard: arrows, Shift for 10 %, double-click to reset), close/maximise/restore, expand page. Sizes and modes persist per route in `localStorage` (`surprice.workspace.v1`).
+- Below 1000 px of workspace width the inspector is hidden (labelled in the bar) instead of squeezing three panes.
+- The route `/:asset/:tab` is the single selection source: tree, twin clicks, twin line selector, search, breadcrumb, inspector and pages stay in sync.
+
+### Digital twin
+
+- Docked in its own panel; the canvas resizes with dividers and modes.
+- Removed the decorative preset bar and the mock telemetry overlay; one overlay shows source, selected asset and status.
+- Controls: line selector, focus selected, reset view, layout planner (simulation), rule-based assistant, maximise, hide. Header wraps on narrow panels.
+
+### Pages
+
+- Monitoring (`513a726`): asset header with source and reading window; KPI strip; four telemetry charts with degradation onset; RUL panel with basis, factors and model validation (labelled synthetic); degradation evidence table; healthy reference period; raw readings. Line and factory views disclose the representative machine. Removed a hardcoded efficiency KPI and readiness marketing cards.
+- Inspector: machine RUL, health, degradation, maintenance summary, links, and a healthy-reference calibration form (first UI for `POST /healthy-reference`). Reports "unavailable" rather than "no reference" when the backend fails.
+- Maintenance (`377cd32`): priority summary, filterable table with CSV export, docked plan detail (evidence, schedule, reschedule, complete, history), laboratory bearing inspections.
+- Real bearing data (`2ef6884`): measured/historical-replay tags, provisional warning evidence with held-out results, inspection form with operator confirmation, HI/RMS/kurtosis charts, lifetime baseline marked "not a vibration prediction".
+- Simulators (`ac7943d`): tabbed switcher; fixed inputs relabelled "Simulation baseline (assumed)".
+- Advisor (`71fb765`): presented as a scripted planning scenario. Removed the invented "AI-recovered loss" KPI and the "probability" wording; summary values are derived from the scenario curves. "Approve & create work order" (which created nothing) is now "Mark reviewed", stated as not saved, with a link to real maintenance plans.
+- Sign-in and welcome (`06e5960`): sign-in states it is a browser-side demo gate. Welcome shows live machine status, open alerts and laboratory assets from the backend, with an error state instead of the previous hardcoded fallback figures.
+
+### Verification
+
+- Browser at 1440×900, 1024×768 and 768×1024: all four layout modes, pointer and keyboard divider resizing with canvas resize, maximise/restore, pane close, persistence, tree/twin/route selection sync, schedule → reschedule → complete with history, bearing inspection (submit disabled until confirmed), healthy-reference calibration success and 422 path, alerts popover (Escape and outside click), backend-unavailable state, keyboard focus ring.
+- Screenshots: `docs/screenshots/batch-6ui/`.
+- Backend 112 tests OK; frontend 33 tests OK; ESLint clean; production build OK (existing large-chunk warning for Three.js).
+- All UI verification wrote only to the local Firestore emulator (`demo-surprice-ui`).
+
+### Limitations
+
+- The bundle is still one large chunk (Three.js); code-splitting was out of scope.
+- Phone widths are not a target; the workspace is designed for desktop and tablet.
+- Sign-in remains a front-end gate with no server authentication.
+- The simulators, advisor and anomaly drill remain illustrative; they are labelled but not connected to plant data.
+
+
 ## Batch 5D — Real-data Degradation Detection and Evidence-based Maintenance (complete)
 
 ### Scope

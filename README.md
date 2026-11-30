@@ -98,6 +98,18 @@ flowchart LR
 
 ## Core Features
 
+### Operator Workspace
+
+The interface is a light industrial workspace built around one selection: the route `/:asset/:tab`. The sidebar asset tree (factory → line → machine), the 3D twin, search, breadcrumb, inspector and page all follow it.
+
+- **Layouts:** twin + page + inspector, twin + page, page only, and twin only, with draggable (or keyboard-resizable) dividers, maximise/restore and close. Each page has its own default, and sizes persist per page in the browser.
+- **Inspector:** RUL with its basis, health, degradation evidence, maintenance summary, and a form to recalibrate a machine's healthy reference.
+- **Alerts:** derived only from backend evidence (critical or due-soon recommendations, detected degradation, bearing warnings).
+- **Provenance tags:** every figure is tagged as synthetic demo data, NASA simulated benchmark, real measured lab data, or scripted scenario.
+- Narrow windows hide the inspector and collapse the sidebar instead of squeezing panels. Phone widths are not a target.
+
+Screenshots: [`docs/screenshots/batch-6ui/`](docs/screenshots/batch-6ui/).
+
 ### Factory Health Dashboard
 
 The dashboard displays overall factory, production line, and individual machine health. It includes telemetry charts, unit-labeled RUL estimates, health scores where available, anomaly indicators, model readiness, and prediction reasons. A cycle-based estimate is displayed as cycles; it is never converted to hours. Mixed-unit line or factory views show no numeric aggregate RUL.
@@ -166,7 +178,7 @@ The demo seed calibrates each machine from its first 40 seeded minutes, which ar
 
 ### AI Advisor and Simulators
 
-The frontend includes AI-oriented planning and advisory views for understanding predicted risk, comparing machine states, and exploring maintenance decisions.
+The simulators are parametric what-if tools: their outputs follow from assumed inputs, and the fixed baseline values are labelled as assumptions. The advisor is a scripted planning scenario with fixed demand and capacity curves; its suggestions are illustrative, marking one as reviewed is not saved, and real work orders are created only through Maintenance.
 
 ### Maintenance Scheduling
 
@@ -540,9 +552,9 @@ C:\SurpRice
 ├── src
 │   ├── assets
 │   ├── components
-│   │   ├── dashboard
 │   │   ├── digitalTwin
 │   │   ├── layout
+│   │   ├── workspace
 │   │   ├── stage
 │   │   └── ui
 │   ├── context
@@ -564,7 +576,7 @@ C:\SurpRice
 | Anomaly change-point detection | `detect_degradation` (robust CUSUM) finds sustained vibration/temperature rises and ignores isolated spikes; see Change-Point Detection. |
 | Noisy data handling | Missing fill, MAD clipping, rolling median smoothing, and noisy training windows are included. |
 | Interpretability | Prediction responses include top factors and human-readable risk reasons. |
-| Dashboard visualization | `src/components/dashboard/DashboardShell.jsx` renders health, telemetry, RUL, and model details. |
+| Dashboard visualization | `src/pages/Monitoring.jsx` renders health, telemetry, RUL and degradation evidence inside the workspace shell (`src/components/layout/MainLayout.jsx`). |
 | Digital twin interface | `src/components/digitalTwin` and `src/components/stage` provide the factory visual layer. |
 | Maintenance decision support | `/api/maintenance/{machine_id}/schedule` creates RUL-based maintenance actions. |
 | SME scalability | Firestore collections and machine profiles support adding more machines and lines. |
