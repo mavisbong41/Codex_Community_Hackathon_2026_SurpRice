@@ -2,6 +2,19 @@
 
 SurpRice is a full-stack predictive maintenance prototype for ASEAN SME rice factories. It combines live machine telemetry, Remaining Useful Life (RUL) prediction, anomaly change-point detection, maintenance scheduling, and a visual factory dashboard to help small and medium manufacturers reduce unplanned downtime.
 
+### Live deployment (Batch 6B)
+
+- Frontend: [surprice-tau.vercel.app](https://surprice-tau.vercel.app) on Vercel Hobby.
+- API: [surprice-api-cn17.onrender.com](https://surprice-api-cn17.onrender.com) on Render Free (Singapore).
+- Database and authentication: Firebase project `surprice-af34c` on Spark.
+
+On 30 November 2026, the frontend, API health and readiness returned HTTP 200. The live permission verifier passed
+24/24 checks across viewer, guest, operator and administrator roles. An earlier operator maintenance action was read
+back with schedule, reschedule and completion history; a new guest sandbox action completed the same lifecycle,
+remained invisible to others and was removed afterward. No additional shared maintenance plan or simulation was
+created during this verification. The verifier is `backend/verify_deployment.py`; see
+[deployment notes](docs/DEPLOYMENT.md) for the exact scope and remaining limits.
+
 The project is aligned with **SDG 9 Target 9.4** by supporting more resilient, efficient, and data-informed industrial operations for SMEs.
 
 ## Project Overview

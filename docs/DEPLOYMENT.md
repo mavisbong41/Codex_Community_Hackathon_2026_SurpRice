@@ -1,5 +1,41 @@
 # Deploying SurpRice
 
+## Verified production deployment — 30 November 2026
+
+- Frontend: [https://surprice-tau.vercel.app](https://surprice-tau.vercel.app) (Vercel Hobby).
+- Backend: [https://surprice-api-cn17.onrender.com](https://surprice-api-cn17.onrender.com) (Render Free, Singapore).
+- Firebase project: `surprice-af34c` (Authentication and Firestore on Spark).
+- The frontend and `/api/health` returned HTTP 200. `/api/ready` returned HTTP 200 with database and RUL model
+  available, and Firebase authentication mode. The dashboard returned an hour-based prediction from
+  `SurpRice-RUL-GBR-v2`. A production CORS preflight returned HTTP 200 and allowed exactly
+  `https://surprice-tau.vercel.app`.
+- The live verifier passed 24/24 checks. Viewer writes returned 403; unauthenticated and forged-token writes
+  returned 401; operator ingestion and administrator-only prediction were denied with 403. An administrator token
+  reached the prediction handler, where an unknown machine returned 404. An existing operator maintenance record
+  retained its scheduled, rescheduled and completed history in Firestore, with `operator` recorded on all three
+  events. A guest scheduled, rescheduled and
+  completed an action in a private sandbox; other guests, anonymous readers and the operator could not see or change
+  it. A guest could not change the shared operator record.
+- The verification created no new shared maintenance action and ran no new simulation; the API reported seven
+  simulation runs remaining that day. Five unique temporary Auth users and the one guest sandbox record created by
+  this verification were removed. A follow-up scan found zero remaining Batch 6B temporary users or sandbox records.
+  The earlier completed shared `deploy-verifier` action remains as an audit record.
+- Automated checks: 141 Python tests passed (five emulator-only tests skipped), 37 frontend tests passed, ESLint
+  passed, and the production build passed. Vite reported its existing large 3D vendor chunk warning.
+
+To repeat the permission checks, configure `GOOGLE_APPLICATION_CREDENTIALS` with a service-account file outside
+the repository, `FIREBASE_PROJECT_ID=surprice-af34c`, and `SURPRICE_WEB_API_KEY` with the public Firebase Web API
+key, then run `py backend/verify_deployment.py --api https://surprice-api-cn17.onrender.com/api`. The script uses
+unique temporary identities and cleans up only records it confirms it created. It expects the earlier completed
+`deploy-verifier` action as evidence and does not create another shared action.
+
+Production limits: this was a warm-service check. A true idle cold-start latency was not measured; Render Free may
+sleep after inactivity. The UI exposes connection and error states and a Retry control, while API failures return
+specific HTTP errors; an automated network-failure/retry test exists, but the full browser recovery flow was not
+retested in this production session. Real bearing ingestion and inspection remain pending: no production bearing
+assets were present, no ingestion key was configured locally, and XJTU-SY raw recordings have no stated
+redistribution licence. No raw recordings were uploaded.
+
 Target architecture (all free tiers; nothing here requires a paid plan):
 
 | Part | Host | Config in repo |

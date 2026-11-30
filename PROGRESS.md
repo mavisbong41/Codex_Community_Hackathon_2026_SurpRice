@@ -1,6 +1,6 @@
 # SurpRice improvement progress
 
-## Batch 6B — Public Cloud Deployment (production verification in progress)
+## Batch 6B — Public Cloud Deployment (complete with documented limits)
 
 ### Checkpoint
 
@@ -13,11 +13,17 @@
 - Existing completed shared verification action by `deploy-verifier` was read back; no duplicate shared plan or demo
   simulation was created in this session. Five unique temporary identities and the guest sandbox record from this
   run were removed; follow-up inspection found zero remaining Batch 6B temporary identities or sandbox records.
-- Remaining: automated suite, production build, security review, documentation, and final push. Real bearing
-  ingestion/inspection requires owner-authorized dataset and ingestion credentials; cold-start latency was not
-  measured during this warm production check.
-- Latest verified commit before this checkpoint: `36fae0d`; next step: commit the live verifier, then run tests and
-  update final deployment documentation.
+- Automated verification: 141 Python tests passed (five emulator-only tests skipped), 37 frontend tests passed,
+  ESLint and production build passed. The existing large 3D vendor chunk warning remains.
+- Security review: only the verifier and documentation changed; no secret or personal file path is staged. The
+  verifier uses unique temporary identities and checks sandbox ownership before deleting its own record.
+- Latest verified commits: `36fae0d` (production CSS), `2b30e37` (safe live permission verifier); final
+  documentation commit and normal push are the next steps.
+- Remaining limits: real bearing ingestion/inspection requires suitable redistribution permission and authorized
+  ingestion credentials. Production has no bearing assets. Cold-start latency and full browser retry recovery were
+  not measured in this warm-service session. The synthetic RUL model is not field-validated.
+- Exact next step after Batch 6B: obtain permitted real bearing data and credentials for a separate, authorized
+  validation session; do not start Batch 6UI Final or Batch 7 automatically.
 
 ### Architecture and costs
 
