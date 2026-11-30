@@ -388,7 +388,7 @@ Accelerated laboratory lifetimes (minutes at 10–12 kN) are **not** equivalent 
 - `POST /api/bearing-assets/{id}/measurements/csv?sequence=&samplingRateHz=25600&unit=g` accepts one recording in the XJTU-SY CSV layout: a header row, then `horizontal,vertical` columns in g. `POST /api/bearing-assets/{id}/measurements` accepts the same as JSON.
 - Recordings must arrive in order (`sequence` = last + 1). The wrong unit, sampling rate, sample count, malformed CSV or non-finite values are rejected with 422; nothing is converted or resampled.
 - Each recording's features, source file and SHA-256 are stored in Firestore (`bearing_assets/{id}/records`); raw waveforms are not. Inference runs on recordings up to the current one only, and the asset never stores its lifetime or failure time.
-- Replay with `py backend/replay_bearing.py --bearing-dir backend/data/xjtu_sy/extracted/XJTU-SY_Bearing_Datasets/35Hz12kN/Bearing1_3 --asset-id xjtu-bearing1-3 --condition 1 --until 130`. Every response labels the source "Real measured laboratory data — historical replay", not live monitoring.
+- Replay with `py backend/replay_bearing.py --bearing-dir backend/data/xjtu_sy/extracted/XJTU-SY_Bearing_Datasets/35Hz12kN/Bearing1_3 --asset-id xjtu-bearing1-3 --condition 1 --until 130`. Every response labels the source "Real measured laboratory data — historical replay", not live monitoring. The ingestion endpoints require `INGEST_API_KEY` in the environment (sent as `X-Ingest-Key`), or `AUTH_MODE=local-dev` on the emulator.
 
 **Degradation warnings (Batch 5D):** `py backend/bearing_warning_eval.py` writes [warning_evaluation.json](backend/reports/xjtu_sy/warning_evaluation.json). It reuses the cached features; no RUL model is retrained.
 
@@ -442,6 +442,33 @@ Accelerated laboratory lifetimes (minutes at 10–12 kN) are **not** equivalent 
 npm run backend
 ```
 
+The backend refuses writes without authentication (see **Security and Authentication**). For local work, either
+run the Firebase Auth emulator and sign in with an emulator user, or set `AUTH_MODE=local-dev`, which is accepted
+only together with `FIRESTORE_EMULATOR_HOST`.
+
+### Local emulator stack (Firestore + Auth)
+
+```powershell
+npx firebase-tools emulators:start --only firestore,auth --project demo-surprice-local
+```
+
+Then, in another shell with `FIRESTORE_EMULATOR_HOST=127.0.0.1:8085`, `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`
+and `FIREBASE_PROJECT_ID=demo-surprice-local`:
+
+```powershell
+py backend/seed.py
+py backend/manage_users.py create --email operator@surprice.test --role operator
+```
+
+`create` reads the password from `SURPRICE_NEW_USER_PASSWORD` or prompts for it. Start the frontend with the
+`VITE_FIREBASE_*` values from `.env.example` and `VITE_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`.
+
+The end-to-end suite runs against that stack (it is skipped otherwise):
+
+```powershell
+$env:SURPRICE_EMULATOR_TESTS="1"; py -m unittest backend.tests.test_emulator_integration
+```
+
 FastAPI will be available at:
 
 - `http://127.0.0.1:8000`
@@ -458,7 +485,7 @@ The Vite app will usually run at:
 
 - `http://localhost:5173`
 
-### Optional Live Telemetry Stream
+### Optional Simulated Telemetry Stream
 
 Run this in a separate terminal after Firebase is configured:
 
@@ -466,7 +493,7 @@ Run this in a separate terminal after Firebase is configured:
 npm run sensor:stream
 ```
 
-The stream writes new telemetry packets to Firestore and refreshes predictions.
+The stream writes synthetic telemetry packets directly to Firestore (with the backend's own credentials, not through the API) and refreshes predictions. The readings are simulated, not measurements from physical equipment.
 
 ## Available Scripts
 
@@ -477,7 +504,7 @@ The stream writes new telemetry packets to Firestore and refreshes predictions.
 | `npm run model:train` | Evaluates FD001 and saves a separate cycle-based candidate and report; requires CMAPSS data. |
 | `npm run model:train:synthetic` | Explicitly trains the synthetic dashboard demo model and reports simulated-hour metrics. |
 | `npm run firebase:seed` | Seeds Firestore with machine, telemetry, prediction, and model data. |
-| `npm run sensor:stream` | Starts simulated live telemetry updates. |
+| `npm run sensor:stream` | Writes simulated (synthetic) telemetry updates to Firestore. |
 | `npm run build` | Builds the frontend for production. |
 | `npm run preview` | Previews the production frontend build. |
 | `npm run lint` | Runs ESLint. |
@@ -581,14 +608,56 @@ C:\SurpRice
 | Maintenance decision support | `/api/maintenance/{machine_id}/schedule` creates RUL-based maintenance actions. |
 | SME scalability | Firestore collections and machine profiles support adding more machines and lines. |
 
+## Security and Authentication
+
+- **Identity:** Firebase Authentication. The browser signs in (email/password, or anonymous guest) and sends the
+  Firebase ID token as `Authorization: Bearer`. The backend verifies it with the Admin SDK on every write.
+- **Roles** (Firebase custom claim `role`, set with `backend/manage_users.py`):
+
+  | Role | Can do |
+  | --- | --- |
+  | viewer (default; always for anonymous guests) | read everything |
+  | operator | schedule, reschedule and complete maintenance; record inspections; calibrate healthy references |
+  | admin | operator rights plus telemetry and bearing ingestion and manual prediction runs |
+  | ingestion key (`X-Ingest-Key`) | telemetry and bearing ingestion only |
+
+- Reads are public. Every write is checked server-side; the UI only mirrors the role the backend reports
+  (`GET /api/session`).
+- Maintenance actions, history events and calibrations record who performed them.
+- Writes are rate-limited per actor, request bodies are capped, CORS allows only the origins in `CORS_ORIGINS`,
+  and errors never return stack traces or configuration details.
+- `firestore.rules` denies all direct client access; only the backend (Admin SDK) touches Firestore.
+- Service-account credentials stay on the backend and outside the repository. `VITE_FIREBASE_*` values are public
+  web-app identifiers, not secrets.
+- `backend/seed.py` resets data only on the emulator, or on a real project when `--confirm-project <id>` names it;
+  `--if-empty` seeds a new database without deleting anything.
+
+Authentication has been verified against the Firebase Auth emulator only. A real Firebase project has not been
+configured or tested yet.
+
+## Health checks
+
+- `GET /api/health`: liveness (the process is serving).
+- `GET /api/ready`: readiness. 200 when Firestore is reachable and the RUL model is installed; otherwise 503 with
+  the failing check. The backend starts without a database and reports it here instead of crashing.
+
 ## Environment Variables
+
+Placeholders for every variable are in `backend/.env.example` (backend) and `.env.example` (frontend).
 
 | Variable | Required | Description |
 | --- | --- | --- |
 | `FIREBASE_PROJECT_ID` | Yes | Firebase project ID used by the backend. |
-| `FIREBASE_CREDENTIALS` | Yes for real Firebase | Path to the Firebase service account JSON file. |
+| `FIREBASE_CREDENTIALS` | Yes for real Firebase | Path to the service-account JSON, kept outside the repository. |
 | `FIRESTORE_EMULATOR_HOST` | Optional | Firestore emulator host, for local emulator workflows. |
-| `VITE_API_BASE` | Optional | Frontend API base URL. Defaults to `http://127.0.0.1:8000/api`. |
+| `FIREBASE_AUTH_EMULATOR_HOST` | Optional | Auth emulator host; the backend then accepts emulator-issued tokens. |
+| `AUTH_MODE` | Optional | `firebase` (default) or `local-dev` (emulator only: unauthenticated requests act as admin). |
+| `INGEST_API_KEY` | Optional | At least 32 characters; enables `X-Ingest-Key` for replay and telemetry feeders. |
+| `CORS_ORIGINS` | Production | Comma-separated exact frontend origins. Wildcards are rejected. |
+| `MAX_REQUEST_BYTES`, `WRITE_RATE_PER_MINUTE`, `INGEST_RATE_PER_MINUTE` | Optional | Request size and write-rate limits. |
+| `VITE_API_BASE` | Production | Frontend API base URL. Defaults to `http://127.0.0.1:8000/api`. |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | For sign-in | Firebase web-app identifiers. Without them the frontend offers only a read-only preview. |
+| `VITE_FIREBASE_AUTH_EMULATOR_HOST` | Optional | Use the Auth emulator from the frontend. |
 
 ## References
 

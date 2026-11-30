@@ -38,3 +38,7 @@ backend/reports/synthetic/
 !.env.example
 !backend/.env.example
 backend/.env
+
+# Firebase emulator output
+firebase-export-*/
+.firebase/

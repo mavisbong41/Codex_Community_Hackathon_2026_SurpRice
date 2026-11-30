@@ -1,5 +1,99 @@
 # SurpRice improvement progress
 
+## Batch 6A — End-to-End Verification, Security and Production Readiness (complete)
+
+### Scope
+
+- No new datasets, no retraining, no new models. ML evaluation results and documented limitations are unchanged.
+- Started from `ea1b9c2` (Batch 6UI). All pages, routes, forms, API endpoints and scripts were reviewed.
+
+### Audit findings
+
+| Area | Finding | Resolution |
+| --- | --- | --- |
+| Authentication | Login was a browser-only gate; every write endpoint was unauthenticated. | Firebase ID-token auth with roles (`a726998`, `a6d064e`). |
+| CORS | Hardcoded localhost origins with `allow_credentials`. | `CORS_ORIGINS` env, exact origins only, no cookies (`8c1f883`). |
+| Maintenance | Past dates accepted server-side; duplicate active plans allowed; no concurrency guard. | Past/far-future dates rejected, one planned action per asset (409), optimistic concurrency (`d728b69`). |
+| Model | A missing model artifact silently switched to a heuristic RUL. Artifact reloaded on every prediction; absolute path exposed. | 503 instead of a fallback, writes refused before storing, artifact cached (`56b47f2`). |
+| Startup | Missing Firebase config crashed the backend. | Starts and reports via `/api/ready`; 503/500 without internal details (`8c1f883`). |
+| Seed | `seed.py` deleted collections in whatever project was configured. | Reset only on the emulator or with `--confirm-project`; `--if-empty` (`ae6650d`). |
+| Twin | Warning beacon hardcoded to Line 3 palletizer; decorative "AI path" overlay; mock telemetry panel. | Beacons from backend status; overlay and mock modules removed (`8d0dce5`). |
+| Assistant | Scripted "AI" chat: fixed root-cause text, hardcoded confidences, invented 7-day drift, "live AI monitoring". | Replaced with a rule-based briefing from the dashboard API (`e129e21`). |
+| Anomaly drill | Hidden scripted scenario with fixed "AI root cause" and confidence values; emergency-stop and contact buttons only waited one second. | Removed (`7d5f909`). Real alerts come from backend evidence. |
+| AI Quick Deploy | Claimed to reconfigure all 12 machines, with a timed fake progress bar and no backend. | Removed (`7d5f909`). |
+| Dependencies | `npm audit`: 11 advisories (9 high), including react-router. | 0 advisories (`d6d118f`). |
+| Performance | One 2 MB JavaScript bundle loaded on the sign-in page. | Lazy pages and twin; sign-in ~67 kB gzipped (`d44115f`). |
+
+Reviewed and unchanged (already accurate): Monitoring, Maintenance, Real bearing data, healthy-reference
+calibration, Simulators and Advisor (labelled assumptions/scenario since 6UI), search, alerts, chronological bearing
+ingestion, CSV export (formula-safe since 6UI).
+
+### Authentication and authorization
+
+- Firebase Authentication in the browser (email/password and anonymous guest); ID token sent on every request.
+- Backend verifies the token with the Admin SDK. Role from the `role` custom claim (`backend/manage_users.py`):
+  viewer (default and always for anonymous guests), operator (maintenance, inspections, calibration), admin
+  (plus ingestion and manual prediction runs). `X-Ingest-Key` (`INGEST_API_KEY`, ≥32 chars, constant-time compare)
+  grants ingestion only. Reads are public.
+- `AUTH_MODE=local-dev` (unauthenticated = admin) is refused unless `FIRESTORE_EMULATOR_HOST` is set.
+- Actions, history events and calibrations store the actor (`uid`, `role`, `label`, `provider`); the UI shows
+  "by <user>" in history.
+- UI: role tag from `/api/session`; write forms disabled with an explanation for read-only users. Builds without
+  Firebase settings offer only an explicit read-only preview.
+- Per-actor write rate limits (60/min, ingestion 600/min), 4 MB body cap (413), measurement arrays ≤ 65,536,
+  text length limits, security headers, deny-all `firestore.rules` for direct client access.
+- Status: verified against the Firebase Auth emulator only. **Not verified against a real Firebase project; not
+  claimed production-ready.**
+
+### Verification
+
+- Backend unit and HTTP tests: 137 run, OK (the 5 emulator tests are skipped in the default run).
+- Emulator integration (`backend/tests/test_emulator_integration.py`, `SURPRICE_EMULATOR_TESTS=1`): 5/5 OK against
+  the backend in `AUTH_MODE=firebase` with Firestore + Auth emulators and emulator-issued tokens: readiness, roles,
+  401/403 for missing, forged, anonymous and viewer tokens, operator schedule → 409 duplicate → reschedule →
+  complete → 422 repeat, telemetry ingestion with real model inference, chronological bearing ingestion.
+- Synthetic workflow: telemetry (ingest key) → Firestore → features → GBR inference → degradation → dashboard →
+  recommendation → operator action → history with actor.
+- Real-data workflow: 145 XJTU-SY Bearing1_3 recordings replayed through the API with the ingestion key (401
+  without it) → features → health indicator → provisional warning at test-minute 134 → inspection recommended →
+  inspection rejected without operator confirmation (422) and for a guest (403) → recorded by the operator →
+  persisted. Lifetime baseline returned with `reliability: unreliable` in accelerated-test minutes.
+- Persistence: actions, history, actor and bearing records survived a backend restart. Browser refresh on a deep
+  link keeps the route, the restored Firebase session and the data. Emulator-restart persistence was not verified
+  (export failed on a short temp path); the emulator is in-memory test infrastructure.
+- Browser: guest sees read-only tag and disabled forms; operator sign-in through the Auth emulator enables them;
+  schedule from the UI records "by operator@surprice.test"; briefing shows real values; all pages load lazily.
+- Frontend tests 37/37, ESLint clean, production build OK, `npm audit` 0.
+- All writes went to emulator project `demo-surprice-6a`; no real Firebase project was touched.
+
+### Deployment requirements identified (for Batch 6B)
+
+- Backend: Python 3.11+ with `backend/requirements.txt` (scikit-learn pinned to 1.7.2 to load the artifacts;
+  matplotlib is needed only by training/evaluation scripts). Start: `uvicorn backend.app.main:app --host 0.0.0.0
+  --port $PORT`. Health check `/api/ready`. Env: `FIREBASE_PROJECT_ID`, service-account credentials as a secret file,
+  `CORS_ORIGINS`, optional `INGEST_API_KEY`.
+- Model artifacts are tracked in Git (`backend/models/`, under 1 MB total), so startup needs no download or
+  training. `rul_regressor.joblib` is trained on the synthetic generator. The CMAPSS artifacts derive from NASA's
+  public-domain data. `xjtu_bearing_c1_v1.joblib` and `xjtu_bearing_warning_v1.json` hold statistics derived from
+  XJTU-SY, which has no stated redistribution licence: review before publishing them in a public deployment.
+- Raw XJTU-SY data (4.44 GB) stays out of the deployment. The app works with no bearing asset imported; a deployed
+  demo needs either permission to host a few recordings or operator-supplied recordings via `replay_bearing.py`.
+- Frontend: static Vite build; `VITE_API_BASE` and `VITE_FIREBASE_*`; SPA fallback to `index.html` for deep links.
+- Firebase: a dedicated project with Email/Password and Anonymous sign-in enabled, `firestore.rules` deployed,
+  first seed with `seed.py --if-empty`, roles via `manage_users.py set-role --project-id <id>`.
+- The rate limiter is per process; multiple backend instances would each apply their own limit.
+- The Three.js chunk is still ~350 kB gzipped (loaded only with the twin).
+
+### Next steps for Batch 6B
+
+1. Create a dedicated Firebase project; enable Email/Password and Anonymous sign-in; deploy `firestore.rules`.
+2. Decide whether the XJTU-derived bearing artifacts may be published; otherwise exclude them from the public build.
+3. Add hosting config (backend service with `/api/ready` health check; static frontend with SPA rewrites).
+4. Configure secrets in the host (service account, `INGEST_API_KEY`, `CORS_ORIGINS`) and frontend env.
+5. Seed with `--if-empty`, assign operator/admin roles, and decide the guest model for public evaluators.
+6. Re-run `test_emulator_integration.py` against the deployed URL (set `SURPRICE_API`) and browser-verify it.
+
+
 ## Batch 6UI — Professional Industrial UI/UX Redesign (complete)
 
 ### Scope
