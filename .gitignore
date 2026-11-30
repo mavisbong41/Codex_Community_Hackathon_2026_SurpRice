@@ -31,3 +31,10 @@ backend/reports/synthetic/
 *.njsproj
 *.sln
 *.sw?
+
+# Environment files (examples are tracked)
+.env
+.env.*
+!.env.example
+!backend/.env.example
+backend/.env

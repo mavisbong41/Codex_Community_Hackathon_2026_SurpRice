@@ -1,6 +1,19 @@
+"""Seed the synthetic rice-factory demo (machines, telemetry, model-backed predictions).
+
+    py backend/seed.py                          # emulator: reset demo collections and reseed
+    py backend/seed.py --if-empty               # any project: seed only when no machines exist (non-destructive)
+    py backend/seed.py --confirm-project <id>   # real project: reset and reseed, only if <id> is the configured project
+
+Resetting deletes machines, their telemetry and predictions, maintenance actions and model runs. Against a
+real Firestore project (no FIRESTORE_EMULATOR_HOST) it is refused unless --confirm-project names the
+configured FIREBASE_PROJECT_ID. Bearing assets are never touched.
+"""
+
 from __future__ import annotations
 
+import argparse
 import math
+import os
 import random
 import sys
 from datetime import datetime, timedelta, timezone
@@ -10,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from backend.app.firebase_db import reset_collection, reset_subcollection
+from backend.app.firebase_db import DEFAULT_PROJECT_ID, db, reset_collection, reset_subcollection
 from backend.app.ml import artifact_unit, load_artifact
 from backend.app import profiles
 from backend.app.repository import (
@@ -56,7 +69,27 @@ def generate_row(machine_id: str, machine_type: str, minute: int, ts: datetime) 
     )
 
 
-def main() -> None:
+def configured_project() -> str:
+    return os.getenv("FIREBASE_PROJECT_ID", DEFAULT_PROJECT_ID)
+
+
+def destructive_reset_allowed(confirm_project: str | None) -> bool:
+    """The emulator may always be reset; a real project only when its id is confirmed explicitly."""
+    if os.getenv("FIRESTORE_EMULATOR_HOST"):
+        return True
+    return confirm_project is not None and confirm_project == configured_project()
+
+
+def has_machines() -> bool:
+    return bool(list(db().collection("machines").limit(1).stream()))
+
+
+def main(argv: list[str] | tuple = ()) -> None:
+    parser = argparse.ArgumentParser(description="Seed the synthetic rice-factory demo.")
+    parser.add_argument("--if-empty", action="store_true", help="seed only when no machines exist; never delete")
+    parser.add_argument("--confirm-project", help="required to reset a real (non-emulator) Firestore project")
+    args = parser.parse_args(list(argv))
+
     artifact = load_artifact()
     if artifact is None:
         raise RuntimeError(
@@ -67,13 +100,23 @@ def main() -> None:
     if unit != "hours":
         raise RuntimeError("The factory demo requires an hour-based model; CMAPSS cycle estimates cannot be seeded as hours")
     metrics = artifact["metrics"]
+    if args.if_empty:
+        if has_machines():
+            print("Demo data already present; nothing changed (--if-empty).")
+            return
+    elif not destructive_reset_allowed(args.confirm_project):
+        raise RuntimeError(
+            f"Refusing to reset collections in Firestore project '{configured_project()}' without the emulator. "
+            f"Use --if-empty for a non-destructive first seed, or --confirm-project {configured_project()} "
+            "if you are authorised to delete and reseed this project's demo data.")
     start = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(minutes=149)
-    for machine_id, *_ in MACHINES:
-        reset_subcollection("machines", machine_id, "telemetry")
-        reset_subcollection("machines", machine_id, "predictions")
-    reset_collection("maintenance_actions")
-    reset_collection("machines")
-    reset_collection("model_runs")
+    if not args.if_empty:
+        for machine_id, *_ in MACHINES:
+            reset_subcollection("machines", machine_id, "telemetry")
+            reset_subcollection("machines", machine_id, "predictions")
+        reset_collection("maintenance_actions")
+        reset_collection("machines")
+        reset_collection("model_runs")
 
     for machine_id, line_id, machine_type, name, rated_speed in MACHINES:
         upsert_machine(
@@ -131,4 +174,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
