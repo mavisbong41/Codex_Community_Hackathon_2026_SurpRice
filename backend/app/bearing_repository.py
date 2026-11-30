@@ -25,7 +25,7 @@ import json
 
 from . import bearing, bearing_warning
 from .firebase_db import db, doc_to_dict, docs_to_dicts
-from .repository import _maintenance_action, _validated_date, utc_now
+from .repository import _ensure_no_active_action, _maintenance_action, _validated_date, utc_now
 
 MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_c1_v1.joblib"
 WARNING_PATH = Path(__file__).resolve().parents[1] / "models" / "xjtu_bearing_warning_v1.json"
@@ -234,6 +234,7 @@ def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: b
         raise ValueError("operatorConfirmed must be true: an operator must choose and confirm any inspection date")
     summary = asset_summary(asset_id)
     scheduled_for = _validated_date(scheduled_for)
+    _ensure_no_active_action(asset_id)
     evidence = summary["degradationEvidence"]
     prediction = summary["prediction"]
     warning = evidence.get("status") == "warning"

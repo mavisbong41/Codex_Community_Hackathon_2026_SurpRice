@@ -26,6 +26,7 @@ from .repository import (
     reschedule_maintenance,
     complete_maintenance,
     schedule_maintenance,
+    Conflict,
 )
 
 app = FastAPI(
@@ -54,8 +55,8 @@ class TelemetryIn(BaseModel):
 
 
 class MaintenanceIn(BaseModel):
-    scheduledFor: str | None = None
-    action: str | None = None
+    scheduledFor: str | None = Field(default=None, max_length=10)
+    action: str | None = Field(default=None, max_length=200)
 
 
 class ReferenceIn(BaseModel):
@@ -64,11 +65,11 @@ class ReferenceIn(BaseModel):
 
 
 class RescheduleIn(BaseModel):
-    scheduledFor: str
+    scheduledFor: str = Field(..., max_length=10)
 
 
 class CompleteIn(BaseModel):
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=500)
 
 
 class BearingAssetIn(BaseModel):
@@ -88,9 +89,9 @@ class BearingMeasurementIn(BaseModel):
 
 
 class BearingInspectionIn(BaseModel):
-    scheduledFor: str
+    scheduledFor: str = Field(..., max_length=10)
     operatorConfirmed: bool = False
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=500)
 
 
 @app.on_event("startup")
@@ -133,6 +134,8 @@ def healthy_reference(machine_id: str, payload: ReferenceIn) -> dict[str, Any]:
         reference = calibrate_machine_reference(machine_id, payload.start, payload.end)
     except KeyError:
         raise HTTPException(status_code=404, detail="Machine not found") from None
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     compute_prediction(machine_id)
@@ -192,6 +195,8 @@ def maintenance_schedule(machine_id: str, payload: MaintenanceIn) -> dict[str, A
         return schedule_maintenance(machine_id, payload.model_dump())
     except KeyError:
         raise HTTPException(status_code=404, detail="Machine not found") from None
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
@@ -207,6 +212,8 @@ def reschedule_action(action_id: str, payload: RescheduleIn) -> dict[str, Any]:
         return reschedule_maintenance(action_id, payload.scheduledFor)
     except KeyError:
         raise HTTPException(status_code=404, detail="Maintenance action not found") from None
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
@@ -217,6 +224,8 @@ def complete_action(action_id: str, payload: CompleteIn) -> dict[str, Any]:
         return complete_maintenance(action_id, payload.note)
     except KeyError:
         raise HTTPException(status_code=404, detail="Maintenance action not found") from None
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
@@ -227,6 +236,8 @@ def _bearing_call(fn, *args, missing="Bearing asset not found"):
         return fn(*args)
     except KeyError:
         raise HTTPException(status_code=404, detail=missing) from None
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:  # includes bearing.IncompatibleMeasurement
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
@@ -259,6 +270,8 @@ async def ingest_bearing_csv(asset_id: str, request: Request, sequence: int, sam
     body = await request.body()
     try:
         horizontal, vertical = bearing.parse_xjtu_csv_bytes(body)
+    except Conflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return _bearing_call(bearing_repository.ingest, asset_id, sequence, horizontal, vertical, samplingRateHz, unit,

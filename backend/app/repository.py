@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from google.cloud.firestore_v1 import Query
@@ -20,6 +20,17 @@ LINE_IDS = profiles.line_ids()
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def utc_today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+class Conflict(ValueError):
+    """The request is valid but conflicts with the current state (HTTP 409)."""
+
+
+MAX_SCHEDULE_DAYS = 730
 
 
 def _machine_ref(machine_id: str):
@@ -397,13 +408,45 @@ def maintenance_overview() -> dict:
 
 
 def _validated_date(value: str | None) -> str:
+    """A calendar date from today (UTC) up to two years ahead; past dates are rejected server-side."""
     if not value or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         raise ValueError("scheduledFor must be an ISO date (YYYY-MM-DD)")
     try:
-        date.fromisoformat(value)
+        chosen = date.fromisoformat(value)
     except ValueError as exc:
         raise ValueError("scheduledFor is not a valid calendar date") from exc
+    today = utc_today()
+    if chosen < today:
+        raise ValueError(f"scheduledFor {value} is in the past (today is {today.isoformat()} UTC)")
+    if chosen > today + timedelta(days=MAX_SCHEDULE_DAYS):
+        raise ValueError(f"scheduledFor must be within {MAX_SCHEDULE_DAYS} days of today")
     return value
+
+
+def active_action(asset_id: str) -> dict | None:
+    """The planned (not yet completed) action for an asset, if any. At most one may exist."""
+    snapshots = db().collection("maintenance_actions").where(filter=FieldFilter("machine_id", "==", asset_id)).stream()
+    return next((row for row in docs_to_dicts(list(snapshots)) if row.get("status") == "planned"), None)
+
+
+def _ensure_no_active_action(asset_id: str) -> None:
+    existing = active_action(asset_id)
+    if existing:
+        raise Conflict(f"{asset_id} already has planned maintenance for {existing['scheduled_for']} "
+                       f"(action {existing['id']}); reschedule or complete it instead of creating another")
+
+
+def _guarded_update(ref, snapshot, changes: dict) -> None:
+    """Update only if the document is unchanged since ``snapshot`` was read (optimistic concurrency)."""
+    update_time = getattr(snapshot, "update_time", None)
+    if update_time is None:  # in-memory test double
+        ref.update(changes)
+        return
+    from google.api_core.exceptions import FailedPrecondition
+    try:
+        ref.update(changes, option=db().write_option(last_update_time=update_time))
+    except FailedPrecondition:
+        raise Conflict("This maintenance action changed while it was being edited; reload and try again") from None
 
 
 def schedule_maintenance(machine_id: str, payload: dict) -> dict:
@@ -416,6 +459,7 @@ def schedule_maintenance(machine_id: str, payload: dict) -> dict:
         raise ValueError("Cycle-based RUL cannot be converted to hours or used for time-based scheduling")
     priority = recommendation["priority"]
     scheduled_for = _validated_date(payload.get("scheduledFor") or utc_now()[:10])
+    _ensure_no_active_action(machine_id)
     action = payload.get("action") or f"Inspect {machine['name']} based on RUL forecast"
     created_at = utc_now()
     event = {"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for}
@@ -451,7 +495,7 @@ def reschedule_maintenance(action_id: str, scheduled_for: str) -> dict:
         raise ValueError("Choose a different scheduled date")
     now = utc_now()
     event = {"type": "rescheduled", "at": now, "from": action["scheduled_for"], "to": scheduled_for}
-    ref.update({"scheduled_for": scheduled_for, "updated_at": now, "history": ArrayUnion([event])})
+    _guarded_update(ref, snapshot, {"scheduled_for": scheduled_for, "updated_at": now, "history": ArrayUnion([event])})
     return _maintenance_action(doc_to_dict(ref.get()))
 
 
@@ -465,6 +509,6 @@ def complete_maintenance(action_id: str, note: str | None = None) -> dict:
         raise ValueError("Only planned maintenance can be completed")
     now = utc_now()
     event = {"type": "completed", "at": now, "note": (note or "").strip()}
-    ref.update({"status": "completed", "completed_at": now, "updated_at": now,
-                "history": ArrayUnion([event])})
+    _guarded_update(ref, snapshot, {"status": "completed", "completed_at": now, "updated_at": now,
+                                    "history": ArrayUnion([event])})
     return _maintenance_action(doc_to_dict(ref.get()))

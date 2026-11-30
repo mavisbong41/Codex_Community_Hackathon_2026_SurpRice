@@ -2,6 +2,7 @@
 
 import asyncio
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 import numpy as np
@@ -43,7 +44,8 @@ class BearingApiTests(unittest.TestCase):
                         patch.object(bearing_repository, "db", return_value=self.database),
                         patch.object(bearing_repository, "load_model", return_value=ARTIFACT),
                         patch.object(bearing_repository, "load_warning_detector", return_value=DETECTOR),
-                        patch.object(main, "init_firebase")]
+                        patch.object(main, "init_firebase"),
+                        patch.object(repository, "utc_today", return_value=date(2026, 11, 30))]
         for p in self.patches:
             p.start()
         main.register_bearing_asset("b1", main.BearingAssetIn(name="Fixture bearing", condition=1))
@@ -161,6 +163,15 @@ class BearingApiTests(unittest.TestCase):
         action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
         self.assertEqual((action["trigger"], action["evidenceAtScheduling"]["firstAlarmMinute"]), ("vibration_warning", 13))
         self.assertIn("provisional vibration warning", action["action"])
+
+    def test_inspection_rejects_past_dates_and_duplicates(self):
+        for sequence in range(1, 11):
+            main.ingest_bearing_measurement("b1", measurement(sequence))
+        self.assertIn("in the past", self.expect(422, main.schedule_bearing_inspection, "b1",
+                                                 main.BearingInspectionIn(scheduledFor="2026-11-01", operatorConfirmed=True)))
+        main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+        self.assertIn("already has planned", self.expect(409, main.schedule_bearing_inspection, "b1",
+                                                         main.BearingInspectionIn(scheduledFor="2026-12-11", operatorConfirmed=True)))
 
     def test_no_detector_installed_still_allows_manual_inspection(self):
         with patch.object(bearing_repository, "load_warning_detector", return_value=None):

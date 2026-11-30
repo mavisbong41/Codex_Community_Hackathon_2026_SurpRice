@@ -2,6 +2,7 @@
 
 import copy
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -92,6 +93,9 @@ class FakeFirestore:
         return self.collections.setdefault(name, Collection(self, name))
 
 
+TODAY = date(2026, 11, 30)
+
+
 class MaintenanceWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.database = FakeFirestore()
@@ -110,10 +114,13 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         })
         self.db_patch = patch.object(repository, "db", return_value=self.database)
         self.firebase_patch = patch.object(main, "init_firebase")
+        self.today_patch = patch.object(repository, "utc_today", return_value=TODAY)
         self.db_patch.start()
         self.firebase_patch.start()
+        self.today_patch.start()
 
     def tearDown(self):
+        self.today_patch.stop()
         self.firebase_patch.stop()
         self.db_patch.stop()
 
@@ -167,6 +174,41 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as invalid:
             main.reschedule_action(scheduled["id"], main.RescheduleIn(scheduledFor="2026-13-99"))
         self.assertEqual(invalid.exception.status_code, 422)
+
+    def expect(self, status, fn, *args):
+        with self.assertRaises(HTTPException) as raised:
+            fn(*args)
+        self.assertEqual(raised.exception.status_code, status)
+        return raised.exception.detail
+
+    def test_past_and_far_future_dates_are_rejected_by_the_backend(self):
+        self.assertIn("in the past", self.expect(422, main.maintenance_schedule, "line1-conveyor",
+                                                 main.MaintenanceIn(scheduledFor="2026-11-29")))
+        self.expect(422, main.maintenance_schedule, "line1-conveyor", main.MaintenanceIn(scheduledFor="2029-01-01"))
+        self.assertEqual(self.database.collection("maintenance_actions").rows, {})
+        today = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-11-30"))
+        self.assertIn("in the past", self.expect(422, main.reschedule_action, today["id"],
+                                                 main.RescheduleIn(scheduledFor="2026-11-01")))
+
+    def test_only_one_active_action_per_machine_and_no_repeated_completion(self):
+        first = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-03"))
+        self.assertIn("already has planned maintenance",
+                      self.expect(409, main.maintenance_schedule, "line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-04")))
+        self.assertEqual(len(self.database.collection("maintenance_actions").rows), 1)
+        main.complete_action(first["id"], main.CompleteIn(note="done"))
+        self.assertIn("Only planned", self.expect(422, main.complete_action, first["id"], main.CompleteIn(note="again")))
+        stored = self.database.collection("maintenance_actions").rows[first["id"]]
+        self.assertEqual([e["type"] for e in stored["history"]], ["scheduled", "completed"])
+        # Once completed, a new plan may be created.
+        second = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-10"))
+        self.assertEqual(second["status"], "planned")
+
+    def test_text_fields_have_length_limits(self):
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            main.CompleteIn(note="x" * 501)
+        with self.assertRaises(ValidationError):
+            main.MaintenanceIn(scheduledFor="2026-12-03", action="x" * 201)
 
     def test_legacy_action_without_rul_metadata_is_read_without_inventing_units(self):
         self.database.collection("maintenance_actions").document("old").set({

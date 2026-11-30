@@ -92,7 +92,8 @@ class PersistenceTests(unittest.TestCase):
         database.collection.return_value.document.return_value.id = "action-1"
         with patch.object(repository, "get_machine", return_value={"name": "Conveyor"}), \
              patch.object(repository, "latest_prediction", return_value=prediction(80, "hours", "synthetic_demo")), \
-             patch.object(repository, "db", return_value=database):
+             patch.object(repository, "db", return_value=database), \
+             patch.object(repository, "utc_today", return_value=__import__("datetime").date(2026, 11, 30)):
             result = repository.schedule_maintenance("conveyor", {"scheduledFor": "2026-12-01"})
         self.assertEqual((result["priority"], result["rulUnit"], result["rulValue"]),
                          ("critical", "hours", 80))
