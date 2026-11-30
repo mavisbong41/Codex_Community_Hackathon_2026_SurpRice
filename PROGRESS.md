@@ -1,5 +1,106 @@
 # SurpRice improvement progress
 
+## Batch 6B-Fix — Production Reliability and Database Optimisation (fixes deployed; live data check pending quota reset)
+
+### Root cause (confirmed)
+
+Production requests to `/api/ready`, `/api/machines`, dashboards, the maintenance overview and even single-document
+reads hung for 20-120 s or longer. Evidence, 30 Nov 2026:
+
+- Render metrics during the hangs: CPU 0.002-0.006 of the 0.15 limit, memory 170-210 MB of 512 MB. The process was
+  idle, waiting on Firestore, not starved.
+- The same reads made directly against project `surprice-af34c` with one bounded attempt and no SDK retry: the first
+  few succeeded in 0.1-0.6 s, then every read returned `429 Quota exceeded` (`ResourceExhausted`) within 0.05 s.
+- Which endpoint hung varied from call to call (for example `/demo/simulation`, a single-document read, hung once and
+  answered in 0.8 s later), consistent with a project-wide quota, not a slow query.
+- The deployed code used the Firestore SDK's default retry policy, which retries `RESOURCE_EXHAUSTED` with back-off
+  for up to its full deadline. That turned an immediate quota error into a long silent hang.
+
+Why the quota ran out: the Spark plan allows 50,000 document reads a day. Measured on a production-sized double
+(`backend/tests/read_budget.py`), one maintenance overview cost 771 reads and one factory dashboard 888. The main
+causes were 60 telemetry documents per machine to show the latest values, each prediction read twice, and health
+rebuilt once per line. The workspace polled the overview every 60 s per open tab, about 46,000 reads an hour, so one
+open tab could exhaust the day's quota in about an hour. Earlier verification and simulation sessions added to it.
+The exact per-client split is visible only in Firebase Console → Firestore → Usage, which requires the owner's sign-in.
+
+Not the cause: the Render free tier itself. Cold starts are real (27 s to first `/health` after sleep, 13 s to the
+first database read) but separate. Warm requests that reached Firestore before the quota ran out answered in about
+0.2 s.
+
+### Fixes
+
+| Commit | Change |
+| --- | --- |
+| `c4291d7` | Every Firestore read and write makes one bounded attempt (5 s reads, 10 s writes, SDK retry disabled). Quota, timeout, access and configuration failures map to 503 with a reason code (`database_quota_exceeded`, `database_unavailable`, `database_access_denied`, `database_not_configured`), also in `/api/ready`. Read endpoints share one snapshot of machines, latest predictions and latest readings, cached in-process for 30 s (`READ_CACHE_SECONDS`) and cleared by every write; sandbox-visible actions are never cached. GET requests no longer compute and store a prediction when none exists; they return an explicit "No prediction" record, and only authorised writes persist predictions. Includes a fix to a pre-existing uncommitted `RetryError` import that would have crashed startup. |
+| `2cc5f97` | Stop tracking 7 committed `__pycache__` files (`.gitignore` already excludes them). |
+| `7d109fd` | Frontend: 30 s timeout on every API call; the backend reason code is preserved; one shared notice explains cold start, quota, database and permission failures, with Retry and automatic back-off, and no substitute values. Shared data refreshes every 5 minutes instead of every minute, pauses in hidden tabs, and keeps the last good data marked as such. "No prediction" status replaces a misleading "Offline". |
+| `e599252` | README, DEPLOYMENT and PROGRESS corrected (see Documentation). |
+
+### Measured read cost (same production-sized double, before → after)
+
+| Request | Before | After, cold | After, within 30 s cache |
+| --- | --- | --- | --- |
+| Maintenance overview | 771 | 39 | 3 |
+| Factory dashboard | 888 | 96 | 60 |
+| Line dashboard | 336 | 96 | 60 |
+| Machine dashboard | 124 | 96 | 60 |
+| Machine health | 62 | 36 | 0 |
+| `/api/machines` | 12 | 12 | 0 |
+
+With 5-minute polling, an open workspace tab now costs about 39 reads per 5 minutes (~470 an hour) instead of
+~46,000 an hour. `backend/tests/test_read_budget.py` pins these budgets.
+
+### Production latency (live, before → after deploy of `e599252`)
+
+| Request | Before (hung, quota exhausted) | After (quota still exhausted) |
+| --- | --- | --- |
+| `/api/dashboard/overall`, `/api/dashboard/line3-palletize`, `/api/maintenance/overview` | timed out at 120 s | 503 `database_quota_exceeded` in 0.13-0.16 s |
+| `/api/machines` | 0.29 s once, then timed out at 60 s | 503 in 0.20 s |
+| `/api/ready` | 13 s (first) | 503 with `detail: database_quota_exceeded` in 0.19 s (first call on the new instance 10 s) |
+| `/api/health`, `/api/session` | 200 (27 s on cold start) | 200 in 0.11-0.14 s |
+
+### Verification
+
+- Automated: backend 146 tests OK (5 emulator-only skipped), including new tests that GET endpoints never write
+  even when no prediction is stored, that read budgets hold, that writes clear the cache, and that quota exhaustion
+  returns a fast 503 with retries disabled. Frontend 40/40, ESLint clean, production build OK.
+- Local browser (emulator-backed backend): with the API down, the workspace showed "Backend not responding yet" with
+  Retry and automatic retry. After the backend started at 14:46:19 UTC, Monitoring recovered by 14:46:52 and the
+  top bar by 14:47:16, without a reload.
+- Production (Render `e599252` live, Vercel `e599252` READY): `/api/health` and `/api/session` correct; every
+  database-backed endpoint returns the explicit quota 503 fast; the live site, signed in as an anonymous guest,
+  shows "Database daily limit reached" on Welcome and in the workspace with Retry, no endless loading and no
+  fabricated values; the 3D twin still renders.
+- Data integrity: this batch created no maintenance records, ran no simulation and made no Firestore writes in
+  production. The only production-side effect was one anonymous Firebase Auth sign-in for the browser check.
+- Security: authentication and authorisation code unchanged; no secrets, key paths or attribution in commits.
+
+### Not yet verified (blocker)
+
+Live content of the data views (machines, factory and machine dashboards, maintenance overview and existing
+history, bearing empty state) cannot be checked until the Firestore daily quota resets at midnight Pacific time
+(08:00 UTC, 1 Dec 2026). Batch 6B is therefore **not** closed. After the reset, run read-only checks only, with no
+writes and no simulation:
+
+    curl https://surprice-api-cn17.onrender.com/api/ready
+    curl https://surprice-api-cn17.onrender.com/api/machines
+    curl https://surprice-api-cn17.onrender.com/api/dashboard/overall
+    curl https://surprice-api-cn17.onrender.com/api/maintenance/overview
+    curl https://surprice-api-cn17.onrender.com/api/bearing-assets
+
+Expected: 200s with 12 machines, stored predictions, the existing completed operator action with its history, and
+`[]` for bearing assets. Then open the site once and close the tab.
+
+### Remaining limits
+
+- The free Firestore quota still caps total traffic: roughly 1,000-1,300 cold dashboard views, or many more cached
+  ones, per day. Heavy public use would need a paid plan, which was not purchased.
+- The read cache is per process; it is correct for the single Render instance, but several instances would each
+  keep their own 30 s view.
+- Cold starts after 15 minutes idle remain (about 30 s observed here); the UI now explains them.
+- Real bearing data is still not hosted; the synthetic RUL model is not field-validated.
+
+
 ## Batch 6B — Public Cloud Deployment (deployed; stabilised in Batch 6B-Fix below)
 
 ### Checkpoint
