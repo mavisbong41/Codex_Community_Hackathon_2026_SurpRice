@@ -161,7 +161,9 @@ export default function BearingMonitor() {
   if (!assets) return <Panel><PanelBody><LoadingBlock label="Loading measured bearing assets…" /></PanelBody></Panel>;
   if (!assets.length) {
     return <Panel><EmptyState icon="bearing" title="No measured bearing assets imported">
-      Replay recorded XJTU-SY files with <code>py backend/replay_bearing.py</code> (see README). Nothing here is simulated.
+      This deployment does not host the XJTU-SY recordings (no redistribution licence is stated). An administrator can replay
+      recordings obtained from the dataset authors with <code>backend/replay_bearing.py</code> (see docs/DEPLOYMENT.md). Nothing here is
+      simulated, and no data is shown until real recordings are imported.
     </EmptyState></Panel>;
   }
   if (!asset) return <Panel><PanelBody><LoadingBlock label="Loading asset…" /></PanelBody></Panel>;

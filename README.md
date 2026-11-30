@@ -608,6 +608,12 @@ C:\SurpRice
 | Maintenance decision support | `/api/maintenance/{machine_id}/schedule` creates RUL-based maintenance actions. |
 | SME scalability | Firestore collections and machine profiles support adding more machines and lines. |
 
+## Deployment
+
+Free-tier deployment (Vercel frontend, Render API, Firebase Firestore and Authentication) is described step by step in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), including limits, secrets handling, safe data initialisation, the guest
+sandbox, on-demand simulation, real-data import and rollback.
+
 ## Security and Authentication
 
 - **Identity:** Firebase Authentication. The browser signs in (email/password, or anonymous guest) and sends the
