@@ -4,6 +4,10 @@ from unittest.mock import MagicMock, patch
 from fastapi import HTTPException
 
 from backend.app import main, repository
+from backend.app.auth import Actor
+
+TEST_ACTOR = Actor(uid="test-admin", role="admin", label="Test administrator", provider="test")
+
 from backend import seed
 
 
@@ -103,7 +107,7 @@ class PersistenceTests(unittest.TestCase):
     def test_api_returns_422_for_cycle_scheduling(self):
         with patch.object(main, "schedule_maintenance", side_effect=ValueError("cycles cannot be scheduled")):
             with self.assertRaises(HTTPException) as raised:
-                main.maintenance_schedule("engine", main.MaintenanceIn())
+                main.maintenance_schedule("engine", main.MaintenanceIn(), actor=TEST_ACTOR)
         self.assertEqual(raised.exception.status_code, 422)
 
     def test_seed_rejects_cycle_model_before_database_write(self):

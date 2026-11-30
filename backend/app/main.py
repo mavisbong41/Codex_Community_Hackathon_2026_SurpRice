@@ -4,11 +4,12 @@ from typing import Any
 
 import hashlib
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from .auth import Actor, auth_mode, current_actor, require
 from .firebase_db import init_firebase
 from .implementation import implementation_readiness
 from . import ml
@@ -118,6 +119,17 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "surprice-predictive-maintenance"}
 
 
+@app.get("/api/session")
+def session(request: Request) -> dict[str, Any]:
+    """Who the caller is and what they may change. Unauthenticated callers are read-only viewers."""
+    actor = current_actor(request)
+    if actor is None:
+        return {"authenticated": False, "role": "viewer", "label": "Not signed in", "permissions": [],
+                "authMode": auth_mode()}
+    return {"authenticated": True, "role": actor.role, "label": actor.label, "provider": actor.provider,
+            "permissions": sorted(actor.permissions), "authMode": auth_mode()}
+
+
 @app.get("/api/model")
 def model() -> dict[str, Any]:
     return latest_model_run()
@@ -142,11 +154,12 @@ def machine(machine_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/machines/{machine_id}/healthy-reference")
-def healthy_reference(machine_id: str, payload: ReferenceIn) -> dict[str, Any]:
+def healthy_reference(machine_id: str, payload: ReferenceIn,
+                      actor: Actor = Depends(require("reference:write"))) -> dict[str, Any]:
     """Calibrate the machine's healthy reference from a period an operator confirms was healthy."""
     _require_model()
     try:
-        reference = calibrate_machine_reference(machine_id, payload.start, payload.end)
+        reference = calibrate_machine_reference(machine_id, payload.start, payload.end, actor=actor.record())
     except KeyError:
         raise HTTPException(status_code=404, detail="Machine not found") from None
     except Conflict as exc:
@@ -173,7 +186,8 @@ def telemetry(machine_id: str, minutes: int = 60) -> list[dict[str, Any]]:
 
 
 @app.post("/api/machines/{machine_id}/telemetry")
-def create_telemetry(machine_id: str, payload: TelemetryIn) -> dict[str, Any]:
+def create_telemetry(machine_id: str, payload: TelemetryIn,
+                     actor: Actor = Depends(require("telemetry:ingest"))) -> dict[str, Any]:
     if not get_machine(machine_id):
         raise HTTPException(status_code=404, detail="Machine not found")
     _require_model()
@@ -190,7 +204,7 @@ def prediction(machine_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/predict/run")
-def run_prediction(machineId: str) -> dict[str, Any]:
+def run_prediction(machineId: str, actor: Actor = Depends(require("prediction:run"))) -> dict[str, Any]:
     try:
         return compute_prediction(machineId)
     except KeyError:
@@ -206,9 +220,10 @@ def dashboard_view(asset_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/maintenance/{machine_id}/schedule")
-def maintenance_schedule(machine_id: str, payload: MaintenanceIn) -> dict[str, Any]:
+def maintenance_schedule(machine_id: str, payload: MaintenanceIn,
+                         actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
     try:
-        return schedule_maintenance(machine_id, payload.model_dump())
+        return schedule_maintenance(machine_id, payload.model_dump(), actor=actor.record())
     except KeyError:
         raise HTTPException(status_code=404, detail="Machine not found") from None
     except Conflict as exc:
@@ -223,9 +238,10 @@ def maintenance_snapshot() -> dict[str, Any]:
 
 
 @app.patch("/api/maintenance/actions/{action_id}/reschedule")
-def reschedule_action(action_id: str, payload: RescheduleIn) -> dict[str, Any]:
+def reschedule_action(action_id: str, payload: RescheduleIn,
+                      actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
     try:
-        return reschedule_maintenance(action_id, payload.scheduledFor)
+        return reschedule_maintenance(action_id, payload.scheduledFor, actor=actor.record())
     except KeyError:
         raise HTTPException(status_code=404, detail="Maintenance action not found") from None
     except Conflict as exc:
@@ -235,9 +251,10 @@ def reschedule_action(action_id: str, payload: RescheduleIn) -> dict[str, Any]:
 
 
 @app.post("/api/maintenance/actions/{action_id}/complete")
-def complete_action(action_id: str, payload: CompleteIn) -> dict[str, Any]:
+def complete_action(action_id: str, payload: CompleteIn,
+                    actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
     try:
-        return complete_maintenance(action_id, payload.note)
+        return complete_maintenance(action_id, payload.note, actor=actor.record())
     except KeyError:
         raise HTTPException(status_code=404, detail="Maintenance action not found") from None
     except Conflict as exc:
@@ -269,19 +286,22 @@ def bearing_asset(asset_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/bearing-assets/{asset_id}")
-def register_bearing_asset(asset_id: str, payload: BearingAssetIn) -> dict[str, Any]:
+def register_bearing_asset(asset_id: str, payload: BearingAssetIn,
+                           actor: Actor = Depends(require("bearing:ingest"))) -> dict[str, Any]:
     return _bearing_call(bearing_repository.register_asset, asset_id, payload.model_dump())
 
 
 @app.post("/api/bearing-assets/{asset_id}/measurements")
-def ingest_bearing_measurement(asset_id: str, payload: BearingMeasurementIn) -> dict[str, Any]:
+def ingest_bearing_measurement(asset_id: str, payload: BearingMeasurementIn,
+                               actor: Actor = Depends(require("bearing:ingest"))) -> dict[str, Any]:
     return _bearing_call(bearing_repository.ingest, asset_id, payload.sequence, payload.horizontal, payload.vertical,
                          payload.samplingRateHz, payload.unit, payload.sourceFile)
 
 
 @app.post("/api/bearing-assets/{asset_id}/measurements/csv")
 async def ingest_bearing_csv(asset_id: str, request: Request, sequence: int, samplingRateHz: int, unit: str,
-                             sourceFile: str | None = None) -> dict[str, Any]:
+                             sourceFile: str | None = None,
+                             actor: Actor = Depends(require("bearing:ingest"))) -> dict[str, Any]:
     """Ingest one recording in the XJTU-SY CSV layout: a header row, then horizontal,vertical columns in g."""
     body = await request.body()
     try:
@@ -295,6 +315,7 @@ async def ingest_bearing_csv(asset_id: str, request: Request, sequence: int, sam
 
 
 @app.post("/api/bearing-assets/{asset_id}/inspections")
-def schedule_bearing_inspection(asset_id: str, payload: BearingInspectionIn) -> dict[str, Any]:
+def schedule_bearing_inspection(asset_id: str, payload: BearingInspectionIn,
+                                actor: Actor = Depends(require("maintenance:write"))) -> dict[str, Any]:
     return _bearing_call(bearing_repository.schedule_inspection, asset_id, payload.scheduledFor,
-                         payload.operatorConfirmed, payload.note)
+                         payload.operatorConfirmed, payload.note, actor.record())

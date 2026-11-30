@@ -1,5 +1,6 @@
 """Bearing asset API against the in-memory Firestore double. Signals are generated fixtures, not measured data."""
 
+from functools import partial
 import asyncio
 import unittest
 from datetime import date
@@ -9,6 +10,10 @@ import numpy as np
 from fastapi import HTTPException
 
 from backend.app import bearing, bearing_repository, main, repository
+from backend.app.auth import Actor
+
+TEST_ACTOR = Actor(uid="test-admin", role="admin", label="Test administrator", provider="test")
+
 from backend.tests.test_bearing import ConstantModel, fixture_signal
 from backend.tests.test_maintenance_workflow import FakeFirestore
 
@@ -48,7 +53,7 @@ class BearingApiTests(unittest.TestCase):
                         patch.object(repository, "utc_today", return_value=date(2026, 11, 30))]
         for p in self.patches:
             p.start()
-        main.register_bearing_asset("b1", main.BearingAssetIn(name="Fixture bearing", condition=1))
+        main.register_bearing_asset("b1", main.BearingAssetIn(name="Fixture bearing", condition=1), actor=TEST_ACTOR)
 
     def tearDown(self):
         for p in self.patches:
@@ -73,66 +78,66 @@ class BearingApiTests(unittest.TestCase):
 
     def test_chronological_ingestion_inference_and_rejections(self):
         for sequence in range(1, 10):
-            result = main.ingest_bearing_measurement("b1", measurement(sequence))
+            result = main.ingest_bearing_measurement("b1", measurement(sequence), actor=TEST_ACTOR)
             self.assertEqual(result["prediction"]["status"], "insufficient_data")
-        detail = self.expect(422, main.ingest_bearing_measurement, "b1", measurement(12))
+        detail = self.expect(422, partial(main.ingest_bearing_measurement, actor=TEST_ACTOR), "b1", measurement(12))
         self.assertIn("expected sequence 10", detail)
         bad_unit = measurement(10)
         bad_unit.unit = "m/s^2"
-        self.assertIn("No unit conversion", self.expect(422, main.ingest_bearing_measurement, "b1", bad_unit))
+        self.assertIn("No unit conversion", self.expect(422, partial(main.ingest_bearing_measurement, actor=TEST_ACTOR), "b1", bad_unit))
         bad_rate = measurement(10)
         bad_rate.samplingRateHz = 12_800
-        self.expect(422, main.ingest_bearing_measurement, "b1", bad_rate)
+        self.expect(422, partial(main.ingest_bearing_measurement, actor=TEST_ACTOR), "b1", bad_rate)
         short = measurement(10)
         short.horizontal = short.horizontal[:100]
-        self.expect(422, main.ingest_bearing_measurement, "b1", short)
-        result = main.ingest_bearing_measurement("b1", measurement(10))
+        self.expect(422, partial(main.ingest_bearing_measurement, actor=TEST_ACTOR), "b1", short)
+        result = main.ingest_bearing_measurement("b1", measurement(10), actor=TEST_ACTOR)
         self.assertEqual((result["prediction"]["status"], result["prediction"]["rulValue"]), ("ok", 20))
         self.assertEqual(result["prediction"]["rulUnit"], "accelerated_test_minutes")
         asset = main.bearing_asset("b1")
         self.assertEqual((asset["records"], len(asset["history"])), (10, 10))
         self.assertAlmostEqual(np.median([h["hRmsRatio"] for h in asset["history"]]), 1.0, delta=0.1)
         self.assertNotIn("lifeMinutes", str(asset))
-        self.expect(404, main.ingest_bearing_measurement, "missing", measurement(1))
+        self.expect(404, partial(main.ingest_bearing_measurement, actor=TEST_ACTOR), "missing", measurement(1))
 
     def test_csv_ingestion_keeps_values_and_rejects_malformed_files(self):
         h, v = fixture_signal(seed=1), fixture_signal(seed=2)
         body = ("Horizontal_vibration_signals,Vertical_vibration_signals\n" +
                 "\n".join(f"{a:.17g},{b:.17g}" for a, b in zip(h, v))).encode()
-        result = asyncio.run(main.ingest_bearing_csv("b1", FakeRequest(body), 1, 25_600, "g", "1.csv"))
+        result = asyncio.run(main.ingest_bearing_csv("b1", FakeRequest(body), 1, 25_600, "g", "1.csv", actor=TEST_ACTOR))
         self.assertEqual(result["sequence"], 1)
         stored = self.database.collection("bearing_assets/b1/records").document("000001").get().to_dict()
         self.assertAlmostEqual(stored["h_rms"], bearing.record_features(bearing.Measurement(1, h, v))["h_rms"], places=5)
         self.assertEqual(stored["source_file"], "1.csv")
         for bad in (b"only-header\n", b"h,v\n1,2,3\n", b"h,v\nx,y\n"):
             with self.assertRaises(HTTPException) as ctx:
-                asyncio.run(main.ingest_bearing_csv("b1", FakeRequest(bad), 2, 25_600, "g"))
+                asyncio.run(main.ingest_bearing_csv("b1", FakeRequest(bad), 2, 25_600, "g", actor=TEST_ACTOR))
             self.assertEqual(ctx.exception.status_code, 422)
 
     def test_unsupported_condition_and_duplicate_registration(self):
-        main.register_bearing_asset("b3", main.BearingAssetIn(condition=3))
+        main.register_bearing_asset("b3", main.BearingAssetIn(condition=3), actor=TEST_ACTOR)
         for sequence in range(1, 11):
-            result = main.ingest_bearing_measurement("b3", measurement(sequence))
+            result = main.ingest_bearing_measurement("b3", measurement(sequence), actor=TEST_ACTOR)
         self.assertEqual(result["prediction"]["status"], "unsupported")
-        manual = main.schedule_bearing_inspection("b3", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+        manual = main.schedule_bearing_inspection("b3", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True), actor=TEST_ACTOR)
         self.assertEqual((manual["trigger"], manual["rulValue"]), ("manual", None))
-        self.expect(422, main.register_bearing_asset, "b1", main.BearingAssetIn(condition=1))
-        self.expect(422, main.register_bearing_asset, "b9", main.BearingAssetIn(condition=9))
+        self.expect(422, partial(main.register_bearing_asset, actor=TEST_ACTOR), "b1", main.BearingAssetIn(condition=1))
+        self.expect(422, partial(main.register_bearing_asset, actor=TEST_ACTOR), "b9", main.BearingAssetIn(condition=9))
 
     def test_operator_confirmed_inspection_lifecycle_is_persisted(self):
         for sequence in range(1, 11):
-            main.ingest_bearing_measurement("b1", measurement(sequence))
-        self.assertIn("operatorConfirmed", self.expect(422, main.schedule_bearing_inspection, "b1",
+            main.ingest_bearing_measurement("b1", measurement(sequence), actor=TEST_ACTOR)
+        self.assertIn("operatorConfirmed", self.expect(422, partial(main.schedule_bearing_inspection, actor=TEST_ACTOR), "b1",
                                                        main.BearingInspectionIn(scheduledFor="2026-12-10")))
         action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(
-            scheduledFor="2026-12-10", operatorConfirmed=True, note="Check outer race"))
+            scheduledFor="2026-12-10", operatorConfirmed=True, note="Check outer race"), actor=TEST_ACTOR)
         self.assertEqual((action["rulUnit"], action["status"], action["priority"]), ("accelerated_test_minutes", "planned", "planned"))
         self.assertEqual((action["trigger"], action["dateSource"], action["evidenceAtScheduling"]["status"]),
                          ("manual", "operator_chosen", "no_warning"))
         stored = self.database.collection("maintenance_actions").document(action["id"]).get().to_dict()
         self.assertEqual((stored["asset_kind"], stored["date_source"]), ("bearing", "operator_chosen"))
-        moved = main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-12"))
-        done = main.complete_action(action["id"], main.CompleteIn(note="Outer race spall confirmed"))
+        moved = main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-12"), actor=TEST_ACTOR)
+        done = main.complete_action(action["id"], main.CompleteIn(note="Outer race spall confirmed"), actor=TEST_ACTOR)
         self.assertEqual(moved["scheduledFor"], "2026-12-12")
         self.assertEqual([e["type"] for e in done["history"]], ["scheduled", "rescheduled", "completed"])
         self.assertEqual(main.bearing_asset("b1")["actions"][0]["status"], "completed")
@@ -142,12 +147,12 @@ class BearingApiTests(unittest.TestCase):
 
     def test_sustained_vibration_rise_raises_provisional_warning_and_evidence(self):
         for sequence in range(1, 13):
-            main.ingest_bearing_measurement("b1", measurement(sequence))
+            main.ingest_bearing_measurement("b1", measurement(sequence), actor=TEST_ACTOR)
         quiet = main.bearing_asset("b1")
         self.assertEqual(quiet["degradationEvidence"]["status"], "no_warning")
         self.assertFalse(quiet["recommendation"]["inspectionRecommended"])
         for sequence in range(13, 16):
-            main.ingest_bearing_measurement("b1", measurement(sequence, scale=3.0))
+            main.ingest_bearing_measurement("b1", measurement(sequence, scale=3.0), actor=TEST_ACTOR)
         asset = main.bearing_asset("b1")
         evidence = asset["degradationEvidence"]
         self.assertEqual((evidence["status"], evidence["firstAlarmSequence"], evidence["firstAlarmMinute"]), ("warning", 14, 13))
@@ -160,26 +165,26 @@ class BearingApiTests(unittest.TestCase):
         self.assertFalse(asset["history"][5]["warningConditionMet"])
         rec = asset["recommendation"]
         self.assertEqual((rec["priority"], rec["inspectionRecommended"], rec["validatedLimit"]), ("dueSoon", True, False))
-        action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+        action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True), actor=TEST_ACTOR)
         self.assertEqual((action["trigger"], action["evidenceAtScheduling"]["firstAlarmMinute"]), ("vibration_warning", 13))
         self.assertIn("provisional vibration warning", action["action"])
 
     def test_inspection_rejects_past_dates_and_duplicates(self):
         for sequence in range(1, 11):
-            main.ingest_bearing_measurement("b1", measurement(sequence))
-        self.assertIn("in the past", self.expect(422, main.schedule_bearing_inspection, "b1",
+            main.ingest_bearing_measurement("b1", measurement(sequence), actor=TEST_ACTOR)
+        self.assertIn("in the past", self.expect(422, partial(main.schedule_bearing_inspection, actor=TEST_ACTOR), "b1",
                                                  main.BearingInspectionIn(scheduledFor="2026-11-01", operatorConfirmed=True)))
-        main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
-        self.assertIn("already has planned", self.expect(409, main.schedule_bearing_inspection, "b1",
+        main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True), actor=TEST_ACTOR)
+        self.assertIn("already has planned", self.expect(409, partial(main.schedule_bearing_inspection, actor=TEST_ACTOR), "b1",
                                                          main.BearingInspectionIn(scheduledFor="2026-12-11", operatorConfirmed=True)))
 
     def test_no_detector_installed_still_allows_manual_inspection(self):
         with patch.object(bearing_repository, "load_warning_detector", return_value=None):
             for sequence in range(1, 11):
-                main.ingest_bearing_measurement("b1", measurement(sequence))
+                main.ingest_bearing_measurement("b1", measurement(sequence), actor=TEST_ACTOR)
             asset = main.bearing_asset("b1")
             self.assertEqual(asset["degradationEvidence"]["status"], "detector_unavailable")
-            action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True))
+            action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True), actor=TEST_ACTOR)
             self.assertEqual(action["trigger"], "manual")
 
 

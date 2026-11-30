@@ -1,5 +1,6 @@
 """Full API workflow against an isolated in-memory Firestore substitute."""
 
+from functools import partial
 import copy
 import unittest
 from datetime import date
@@ -9,6 +10,10 @@ from fastapi import HTTPException
 from google.cloud.firestore_v1 import ArrayUnion
 
 from backend.app import main, repository
+from backend.app.auth import Actor
+
+TEST_ACTOR = Actor(uid="test-admin", role="admin", label="Test administrator", provider="test")
+
 
 
 class Snapshot:
@@ -133,15 +138,15 @@ class MaintenanceWorkflowTests(unittest.TestCase):
 
         action = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(
             scheduledFor="2026-12-03", action="Inspect conveyor bearing",
-        ))
+        ), actor=TEST_ACTOR)
         self.assertEqual((action["rulValue"], action["rulUnit"], action["status"]), (80, "hours", "planned"))
         self.assertEqual([event["type"] for event in action["history"]], ["scheduled"])
 
-        changed = main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-05"))
+        changed = main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-05"), actor=TEST_ACTOR)
         self.assertEqual(changed["scheduledFor"], "2026-12-05")
         self.assertEqual(changed["history"][-1]["from"], "2026-12-03")
 
-        completed = main.complete_action(action["id"], main.CompleteIn(note="Bearing replaced"))
+        completed = main.complete_action(action["id"], main.CompleteIn(note="Bearing replaced"), actor=TEST_ACTOR)
         self.assertEqual(completed["status"], "completed")
         self.assertEqual([event["type"] for event in completed["history"]],
                          ["scheduled", "rescheduled", "completed"])
@@ -150,7 +155,7 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         after = main.maintenance_snapshot()
         self.assertEqual(after["actions"][0]["status"], "completed")
         with self.assertRaises(HTTPException) as raised:
-            main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-06"))
+            main.reschedule_action(action["id"], main.RescheduleIn(scheduledFor="2026-12-06"), actor=TEST_ACTOR)
         self.assertEqual(raised.exception.status_code, 422)
 
     def test_cycle_prediction_recommends_review_and_cannot_schedule(self):
@@ -162,17 +167,17 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         self.assertFalse(machine["recommendation"]["canSchedule"])
         self.assertIn("cycles", machine["recommendation"]["summary"])
         with self.assertRaises(HTTPException) as rejected:
-            main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-03"))
+            main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-03"), actor=TEST_ACTOR)
         self.assertEqual(rejected.exception.status_code, 422)
         self.assertEqual(self.database.collection("maintenance_actions").rows, {})
 
     def test_invalid_reschedule_date_and_unknown_action(self):
         with self.assertRaises(HTTPException) as missing:
-            main.reschedule_action("missing", main.RescheduleIn(scheduledFor="2026-12-03"))
+            main.reschedule_action("missing", main.RescheduleIn(scheduledFor="2026-12-03"), actor=TEST_ACTOR)
         self.assertEqual(missing.exception.status_code, 404)
-        scheduled = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-03"))
+        scheduled = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-03"), actor=TEST_ACTOR)
         with self.assertRaises(HTTPException) as invalid:
-            main.reschedule_action(scheduled["id"], main.RescheduleIn(scheduledFor="2026-13-99"))
+            main.reschedule_action(scheduled["id"], main.RescheduleIn(scheduledFor="2026-13-99"), actor=TEST_ACTOR)
         self.assertEqual(invalid.exception.status_code, 422)
 
     def expect(self, status, fn, *args):
@@ -182,25 +187,25 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         return raised.exception.detail
 
     def test_past_and_far_future_dates_are_rejected_by_the_backend(self):
-        self.assertIn("in the past", self.expect(422, main.maintenance_schedule, "line1-conveyor",
+        self.assertIn("in the past", self.expect(422, partial(main.maintenance_schedule, actor=TEST_ACTOR), "line1-conveyor",
                                                  main.MaintenanceIn(scheduledFor="2026-11-29")))
-        self.expect(422, main.maintenance_schedule, "line1-conveyor", main.MaintenanceIn(scheduledFor="2029-01-01"))
+        self.expect(422, partial(main.maintenance_schedule, actor=TEST_ACTOR), "line1-conveyor", main.MaintenanceIn(scheduledFor="2029-01-01"))
         self.assertEqual(self.database.collection("maintenance_actions").rows, {})
-        today = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-11-30"))
-        self.assertIn("in the past", self.expect(422, main.reschedule_action, today["id"],
+        today = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-11-30"), actor=TEST_ACTOR)
+        self.assertIn("in the past", self.expect(422, partial(main.reschedule_action, actor=TEST_ACTOR), today["id"],
                                                  main.RescheduleIn(scheduledFor="2026-11-01")))
 
     def test_only_one_active_action_per_machine_and_no_repeated_completion(self):
-        first = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-03"))
+        first = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-03"), actor=TEST_ACTOR)
         self.assertIn("already has planned maintenance",
-                      self.expect(409, main.maintenance_schedule, "line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-04")))
+                      self.expect(409, partial(main.maintenance_schedule, actor=TEST_ACTOR), "line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-04")))
         self.assertEqual(len(self.database.collection("maintenance_actions").rows), 1)
-        main.complete_action(first["id"], main.CompleteIn(note="done"))
-        self.assertIn("Only planned", self.expect(422, main.complete_action, first["id"], main.CompleteIn(note="again")))
+        main.complete_action(first["id"], main.CompleteIn(note="done"), actor=TEST_ACTOR)
+        self.assertIn("Only planned", self.expect(422, partial(main.complete_action, actor=TEST_ACTOR), first["id"], main.CompleteIn(note="again")))
         stored = self.database.collection("maintenance_actions").rows[first["id"]]
         self.assertEqual([e["type"] for e in stored["history"]], ["scheduled", "completed"])
         # Once completed, a new plan may be created.
-        second = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-10"))
+        second = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-10"), actor=TEST_ACTOR)
         self.assertEqual(second["status"], "planned")
 
     def test_missing_model_refuses_prediction_instead_of_inventing_one(self):
@@ -210,7 +215,7 @@ class MaintenanceWorkflowTests(unittest.TestCase):
             with self.assertRaises(ml.ModelUnavailable):
                 repository.compute_prediction("line1-conveyor")
             with self.assertRaises(ml.ModelUnavailable):
-                main.create_telemetry("line1-conveyor", main.TelemetryIn(temp=40, vibration=0.5))
+                main.create_telemetry("line1-conveyor", main.TelemetryIn(temp=40, vibration=0.5), actor=TEST_ACTOR)
         self.assertEqual(len(self.database.collection("machines/line1-conveyor/telemetry").rows), 1)
         self.assertEqual(self.database.collection("machines/line1-conveyor/predictions").rows, {})
 

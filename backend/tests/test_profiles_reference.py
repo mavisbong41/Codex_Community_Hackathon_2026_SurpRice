@@ -10,6 +10,10 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from backend.app import main, ml, profiles, repository
+from backend.app.auth import Actor
+
+TEST_ACTOR = Actor(uid="test-admin", role="admin", label="Test administrator", provider="test")
+
 from backend.tests.test_maintenance_workflow import FakeFirestore
 
 
@@ -87,7 +91,7 @@ class HealthyReferenceApiTests(unittest.TestCase):
 
     def test_calibration_stores_reference_and_prediction_uses_it(self):
         self.add_rows(telemetry(170, self.start, level_from=120))
-        reference = main.healthy_reference("line1-conveyor", main.ReferenceIn(start=self.iso(0), end=self.iso(59)))
+        reference = main.healthy_reference("line1-conveyor", main.ReferenceIn(start=self.iso(0), end=self.iso(59)), actor=TEST_ACTOR)
         self.assertEqual(set(reference["signals"]), {"vibration", "temp"})
         stored = self.database.collection("machines").document("line1-conveyor").get().to_dict()
         self.assertEqual(stored["healthy_reference"]["from"], self.iso(0))
@@ -99,13 +103,13 @@ class HealthyReferenceApiTests(unittest.TestCase):
     def test_degrading_or_unknown_calibration_is_rejected(self):
         self.add_rows(telemetry(120, self.start, level_from=20))
         with self.assertRaises(HTTPException) as ctx:
-            main.healthy_reference("line1-conveyor", main.ReferenceIn(start=self.iso(0), end=self.iso(119)))
+            main.healthy_reference("line1-conveyor", main.ReferenceIn(start=self.iso(0), end=self.iso(119)), actor=TEST_ACTOR)
         self.assertEqual(ctx.exception.status_code, 422)
         with self.assertRaises(HTTPException) as ctx:
-            main.healthy_reference("missing", main.ReferenceIn(start=self.iso(0), end=self.iso(10)))
+            main.healthy_reference("missing", main.ReferenceIn(start=self.iso(0), end=self.iso(10)), actor=TEST_ACTOR)
         self.assertEqual(ctx.exception.status_code, 404)
         with self.assertRaises(HTTPException) as ctx:
-            main.healthy_reference("line1-conveyor", main.ReferenceIn(start=self.iso(10), end=self.iso(0)))
+            main.healthy_reference("line1-conveyor", main.ReferenceIn(start=self.iso(10), end=self.iso(0)), actor=TEST_ACTOR)
         self.assertEqual(ctx.exception.status_code, 422)
 
     def test_prediction_without_reference_reports_unverified(self):

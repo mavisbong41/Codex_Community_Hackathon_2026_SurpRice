@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.parse
@@ -24,7 +25,10 @@ CONDITION_FOLDERS = {1: "35Hz12kN", 2: "37.5Hz11kN", 3: "40Hz10kN"}
 
 
 def request(method: str, url: str, body: bytes | None = None, content_type: str = "application/json") -> tuple[int, dict]:
-    req = urllib.request.Request(url, data=body, method=method, headers={"Content-Type": content_type})
+    headers = {"Content-Type": content_type}
+    if os.getenv("INGEST_API_KEY"):  # required by the API for ingestion unless AUTH_MODE=local-dev on the emulator
+        headers["X-Ingest-Key"] = os.environ["INGEST_API_KEY"]
+    req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=120) as response:
             return response.status, json.loads(response.read())

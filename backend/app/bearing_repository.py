@@ -224,7 +224,8 @@ def list_assets() -> list[dict]:
     return [asset_summary(row["id"]) for row in docs_to_dicts(list(db().collection("bearing_assets").stream()))]
 
 
-def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: bool, note: str | None = None) -> dict:
+def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: bool, note: str | None = None,
+                        actor: dict | None = None) -> dict:
     """Record an operator-scheduled inspection. The date is the operator's choice, never derived from RUL.
 
     Allowed with or without an active warning or a usable RUL estimate (manual inspection); the evidence at
@@ -251,7 +252,8 @@ def schedule_inspection(asset_id: str, scheduled_for: str, operator_confirmed: b
         "evidence_at_scheduling": {key: evidence.get(key) for key in
                                    ("status", "rule", "currentHi", "firstAlarmMinute", "detectorVersion")},
         "date_source": "operator_chosen", "status": "planned", "created_at": created_at, "updated_at": created_at,
-        "history": [{"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for,
+        "created_by": actor,
+        "history": [{"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for, "by": actor,
                      "note": note or "Operator confirmed inspection date; not derived from RUL"}],
     }
     doc.set(row)

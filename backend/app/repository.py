@@ -101,7 +101,8 @@ def reference_summary(reference: dict | None) -> dict | None:
             "signals": sorted((reference.get("signals") or {}).keys())}
 
 
-def calibrate_machine_reference(machine_id: str, start: str, end: str, source: str = "operator_confirmed_window") -> dict:
+def calibrate_machine_reference(machine_id: str, start: str, end: str, source: str = "operator_confirmed_window",
+                                actor: dict | None = None) -> dict:
     """Store a healthy reference calibrated from telemetry the operator confirms was healthy.
 
     Raises KeyError for an unknown machine and ValueError when the window is too short or not stable.
@@ -113,6 +114,8 @@ def calibrate_machine_reference(machine_id: str, start: str, end: str, source: s
     rows = get_telemetry_range(machine_id, start, end)
     reference = calibrate_healthy_reference(rows, source=source)
     reference["calibratedAt"] = utc_now()
+    if actor:
+        reference["calibratedBy"] = actor
     _machine_ref(machine_id).update({"healthy_reference": reference})
     return reference
 
@@ -384,6 +387,7 @@ def _maintenance_action(data: dict) -> dict:
         "trigger": data.get("trigger"),
         "dateSource": data.get("date_source"),
         "evidenceAtScheduling": data.get("evidence_at_scheduling"),
+        "createdBy": data.get("created_by"),
     }
 
 
@@ -449,7 +453,7 @@ def _guarded_update(ref, snapshot, changes: dict) -> None:
         raise Conflict("This maintenance action changed while it was being edited; reload and try again") from None
 
 
-def schedule_maintenance(machine_id: str, payload: dict) -> dict:
+def schedule_maintenance(machine_id: str, payload: dict, actor: dict | None = None) -> dict:
     machine = get_machine(machine_id)
     if not machine:
         raise KeyError(machine_id)
@@ -462,7 +466,7 @@ def schedule_maintenance(machine_id: str, payload: dict) -> dict:
     _ensure_no_active_action(machine_id)
     action = payload.get("action") or f"Inspect {machine['name']} based on RUL forecast"
     created_at = utc_now()
-    event = {"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for}
+    event = {"type": "scheduled", "at": created_at, "scheduledFor": scheduled_for, "by": actor}
     doc = db().collection("maintenance_actions").document()
     row = {
         "id": doc.id,
@@ -476,13 +480,14 @@ def schedule_maintenance(machine_id: str, payload: dict) -> dict:
         "status": "planned",
         "created_at": created_at,
         "updated_at": created_at,
+        "created_by": actor,
         "history": [event],
     }
     doc.set(row)
     return _maintenance_action(row)
 
 
-def reschedule_maintenance(action_id: str, scheduled_for: str) -> dict:
+def reschedule_maintenance(action_id: str, scheduled_for: str, actor: dict | None = None) -> dict:
     scheduled_for = _validated_date(scheduled_for)
     ref = db().collection("maintenance_actions").document(action_id)
     snapshot = ref.get()
@@ -494,12 +499,12 @@ def reschedule_maintenance(action_id: str, scheduled_for: str) -> dict:
     if action["scheduled_for"] == scheduled_for:
         raise ValueError("Choose a different scheduled date")
     now = utc_now()
-    event = {"type": "rescheduled", "at": now, "from": action["scheduled_for"], "to": scheduled_for}
+    event = {"type": "rescheduled", "at": now, "from": action["scheduled_for"], "to": scheduled_for, "by": actor}
     _guarded_update(ref, snapshot, {"scheduled_for": scheduled_for, "updated_at": now, "history": ArrayUnion([event])})
     return _maintenance_action(doc_to_dict(ref.get()))
 
 
-def complete_maintenance(action_id: str, note: str | None = None) -> dict:
+def complete_maintenance(action_id: str, note: str | None = None, actor: dict | None = None) -> dict:
     ref = db().collection("maintenance_actions").document(action_id)
     snapshot = ref.get()
     if not snapshot.exists:
@@ -508,7 +513,7 @@ def complete_maintenance(action_id: str, note: str | None = None) -> dict:
     if action["status"] != "planned":
         raise ValueError("Only planned maintenance can be completed")
     now = utc_now()
-    event = {"type": "completed", "at": now, "note": (note or "").strip()}
+    event = {"type": "completed", "at": now, "note": (note or "").strip(), "by": actor}
     _guarded_update(ref, snapshot, {"status": "completed", "completed_at": now, "updated_at": now,
                                     "history": ArrayUnion([event])})
     return _maintenance_action(doc_to_dict(ref.get()))
