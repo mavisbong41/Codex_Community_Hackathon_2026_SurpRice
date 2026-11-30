@@ -63,3 +63,11 @@ test('CSV export keeps RUL unit and basis and escapes quotes', () => {
   assert.ok(row.includes('"Replace ""main"" belt"'));
   assert.ok(row.includes('"hours"') && row.includes('"synthetic_demo"'));
 });
+
+test('actionsToCsv neutralises spreadsheet formulas in text but keeps numbers', () => {
+  const csv = actionsToCsv([{ id: 'a2', action: '=HYPERLINK("http://x")', rulValue: -5, rulUnit: '@unit' }]);
+  const row = csv.split('\r\n')[1];
+  assert.ok(row.includes(`"'=HYPERLINK(""http://x"")"`));
+  assert.ok(row.includes('"-5"'));
+  assert.ok(row.includes(`"'@unit"`));
+});

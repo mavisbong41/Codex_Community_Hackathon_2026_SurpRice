@@ -60,6 +60,8 @@ export function historyEventLabel(event) {
 const CSV_COLUMNS = ['id', 'machineId', 'scheduledFor', 'status', 'priority', 'action', 'rulValue', 'rulUnit', 'rulBasis', 'createdAt', 'completedAt'];
 
 export function actionsToCsv(actions) {
-  const escape = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
+  // Text starting with = + - @ (or tab/CR) is run as a formula by spreadsheet apps; prefix it with an apostrophe.
+  const neutralise = value => (typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
+  const escape = value => `"${String(neutralise(value) ?? '').replaceAll('"', '""')}"`;
   return [CSV_COLUMNS.join(','), ...(actions || []).map(action => CSV_COLUMNS.map(key => escape(action[key])).join(','))].join('\r\n');
 }
