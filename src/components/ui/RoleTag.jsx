@@ -3,6 +3,7 @@ import { Tag } from './kit';
 const ROLE_TAGS = {
   admin: { tone: 'accent', label: 'Admin' },
   operator: { tone: 'info', label: 'Operator' },
+  guest: { tone: 'warning', label: 'Guest sandbox' },
   viewer: { tone: 'neutral', label: 'Read-only' },
 };
 

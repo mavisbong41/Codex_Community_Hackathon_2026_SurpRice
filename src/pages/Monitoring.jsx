@@ -8,6 +8,7 @@ import {
 } from '../components/ui/kit';
 import { FONT, SERIES, STATUS_CONFIG, T } from '../styles/theme';
 import { fetchDashboard } from '../services/backendApi';
+import SimulationControl from '../components/workspace/SimulationControl';
 import { formatRul, formatRulMetric, isHourBasedRul, rulBasisLabel } from '../services/rulUnits';
 import { baselineText, changePointText, degradationLevel, degradationText } from '../services/degradation';
 import { assetLabel, parseAsset } from '../services/assetView';
@@ -130,8 +131,9 @@ function ChannelChart({ channel, rows, onset }) {
 }
 
 export default function Monitoring({ mId }) {
-  const { machines } = useFactoryData();
+  const { machines, refresh } = useFactoryData();
   const [state, setState] = useState({ data: null, error: '', loadingFor: mId });
+  const [reloadKey, setReloadKey] = useState(0);
   const [showTable, setShowTable] = useState(false);
 
   useEffect(() => {
@@ -140,7 +142,7 @@ export default function Monitoring({ mId }) {
       .then((data) => setState({ data, error: '', loadingFor: null }))
       .catch((err) => { if (err.name !== 'AbortError') setState({ data: null, error: err.message, loadingFor: null }); });
     return () => controller.abort();
-  }, [mId]);
+  }, [mId, reloadKey]);
 
   const data = state.loadingFor === mId && state.data?.asset?.id !== mId && parseAsset(mId).kind === 'machine' ? null : state.data;
   const rows = useMemo(() => data?.telemetry || [], [data]);
@@ -172,6 +174,7 @@ export default function Monitoring({ mId }) {
           {representative && <> · telemetry from <strong style={{ color: T.sub }}>{assetLabel(sourceId, machines)}, Line {sourceId.match(/line(\d)/)[1]}</strong> (representative)</>}
         </span>
       </HeaderRow>
+      <SimulationControl onAdvanced={() => { setReloadKey((k) => k + 1); refresh(); }} />
 
       <Kpis>
         <Stat><StatLabel>Health score</StatLabel>

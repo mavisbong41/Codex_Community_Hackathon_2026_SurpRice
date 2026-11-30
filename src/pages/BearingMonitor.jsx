@@ -146,10 +146,10 @@ export default function BearingMonitor() {
   async function run(operation, message) {
     setBusy(true); setError('');
     try {
-      await operation();
+      const result = await operation();
       await loadAsset(selectedId);
       refreshShared();
-      setForm({ date: '', confirmed: false, note: '', message, rescheduleDate: '' });
+      setForm({ date: '', confirmed: false, note: '', message: result?.sandbox ? `${message} Saved in your private guest sandbox (expires in 24 hours).` : message, rescheduleDate: '' });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -229,7 +229,7 @@ export default function BearingMonitor() {
             <PanelActions>{recommendation.inspectionRecommended ? <Tag $tone="warning">Inspection recommended</Tag> : <Tag>No recommendation</Tag>}</PanelActions></PanelHeader>
           <PanelBody style={{ display: 'grid', gap: 12 }}>
             <Para>{recommendation.summary}</Para>
-            <PermissionGate permission="maintenance:write" action="record, reschedule or complete inspections">
+            <PermissionGate permission="maintenance:write" sandboxPermission="sandbox:maintenance" action="record, reschedule or complete inspections">
             {recommendation.canSchedule && !planned && <form style={{ display: 'grid', gap: 8 }} onSubmit={(e) => {
               e.preventDefault();
               run(() => scheduleBearingInspection(asset.id, form.date, form.confirmed, form.note), 'Inspection recorded.');
@@ -304,7 +304,7 @@ export default function BearingMonitor() {
               <div key={action.id} style={{ display: 'grid', gap: 4, paddingBottom: 8, borderBottom: `1px solid ${T.border}` }}>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 12.5, fontWeight: 600 }}>{action.action}</strong>
-                  <Tag $tone={action.status === 'completed' ? 'success' : 'accent'}>{action.status}</Tag>
+                  <Tag $tone={action.status === 'completed' ? 'success' : 'accent'}>{action.status}</Tag>{action.sandbox && <Tag $tone="warning" title={`Private guest record, expires ${action.expiresAt}`}>Sandbox</Tag>}
                   {action.trigger === 'vibration_warning' ? <Tag $tone="warning">Warning</Tag> : <Tag>Manual</Tag>}
                 </div>
                 <Para>{dateLabel(action.scheduledFor)} (operator-chosen){action.evidenceAtScheduling?.currentHi != null ? ` · HI ${action.evidenceAtScheduling.currentHi}× at scheduling` : ''}</Para>

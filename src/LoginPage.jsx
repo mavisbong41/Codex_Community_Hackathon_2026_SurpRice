@@ -201,7 +201,7 @@ export default function LoginPage() {
         <Form onSubmit={submit} aria-label="Sign in">
           <div style={{ display: 'grid', gap: 4 }}>
             <h2>Sign in</h2>
-            <p>Operators sign in with their account. Guests can explore everything read-only.</p>
+            <p>Operators sign in with their account. Guests can explore everything and try actions in a private sandbox.</p>
           </div>
           {!configured && (
             <Callout tone="warning" title="Sign-in is not configured">
@@ -220,11 +220,11 @@ export default function LoginPage() {
           <Button type="submit" $variant="primary" disabled={!canSubmit}>{state.busy ? 'Signing in…' : 'Sign in'}</Button>
           <Divider>or</Divider>
           <Button onClick={continueAsGuest} disabled={state.busy}>
-            {configured ? 'Continue as guest (read-only)' : 'Open read-only preview'}
+            {configured ? 'Continue as guest' : 'Open read-only preview'}
           </Button>
           <Note><Icon name="info" size={14} />
-            <span>Accounts are verified by Firebase Authentication and every change is checked by the server. Guests can view
-              all data but cannot schedule maintenance, calibrate or ingest data.</span>
+            <span>Accounts are verified by Firebase Authentication and every change is checked by the server. Guest actions stay
+              in a private sandbox that expires after 24 hours; only operators change the shared plan, calibrate or ingest data.</span>
           </Note>
         </Form>
       </FormSide>

@@ -128,7 +128,7 @@ function PlanDetail({ machine, actions, busy, current, setCurrent, run, onClose 
           <SectionLabel>{{ reschedule: 'Planned maintenance', schedule: 'Confirm a maintenance plan', review: 'Manual review required' }[mode]}</SectionLabel>
           {mode === 'review' ? <Callout tone="warning" title="No calendar scheduling">
             This prediction is not in validated operating hours (for example cycle-based), so a date cannot be derived. Review it manually.
-          </Callout> : <PermissionGate permission="maintenance:write" action="schedule, reschedule or complete maintenance">
+          </Callout> : <PermissionGate permission="maintenance:write" sandboxPermission="sandbox:maintenance" action="schedule, reschedule or complete maintenance">
             {planned && <Para><strong style={{ color: T.text }}>{dateLabel(planned.scheduledFor)}</strong> · {planned.action}</Para>}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 6, alignItems: 'end' }}>
               <Field>{planned ? 'New date' : 'Maintenance date'}
@@ -152,7 +152,7 @@ function PlanDetail({ machine, actions, busy, current, setCurrent, run, onClose 
             <div key={action.id} style={{ display: 'grid', gap: 6, paddingBottom: 8, borderBottom: `1px solid ${T.border}` }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>
                 <strong style={{ fontWeight: 600 }}>{action.action}</strong>
-                <Tag $tone={action.status === 'completed' ? 'success' : 'accent'}>{action.status}</Tag>
+                <Tag $tone={action.status === 'completed' ? 'success' : 'accent'}>{action.status}</Tag>{action.sandbox && <Tag $tone="warning" title={`Private guest record, expires ${action.expiresAt}`}>Sandbox</Tag>}
               </div>
               <Para>{dateLabel(action.scheduledFor)} · RUL at scheduling {formatRul(action)}</Para>
               <Timeline>{(action.history || []).map((event, i) => <li key={`${action.id}-${i}`} className={event.type}>{historyEventLabel(event)}</li>)}</Timeline>
@@ -198,10 +198,10 @@ export default function Maintenance({ mId }) {
   async function run(operation, success) {
     setBusy(true); setError(''); setForm({ ...current, message: '' });
     try {
-      await operation();
+      const result = await operation();
       await load();
       refreshShared();
-      setForm({ mId, date: '', note: '', message: success });
+      setForm({ mId, date: '', note: '', message: result?.sandbox ? `${success} Saved in your private guest sandbox (expires in 24 hours).` : success });
     } catch (err) {
       setError(err.message || 'Maintenance action failed.');
     } finally {
@@ -302,7 +302,7 @@ export default function Maintenance({ mId }) {
             <tbody>{labActions.map((a) => (
               <tr key={a.id}><td>{a.machineId}</td><td>{a.action}</td>
                 <td>{a.trigger === 'vibration_warning' ? <Tag $tone="warning">Vibration warning</Tag> : <Tag>Manual</Tag>}</td>
-                <td>{dateLabel(a.scheduledFor)}</td><td><Tag $tone={a.status === 'completed' ? 'success' : 'accent'}>{a.status}</Tag></td></tr>
+                <td>{dateLabel(a.scheduledFor)}</td><td><Tag $tone={a.status === 'completed' ? 'success' : 'accent'}>{a.status}</Tag>{a.sandbox && <> <Tag $tone="warning">Sandbox</Tag></>}</td></tr>
             ))}</tbody>
           </Table>
         )}

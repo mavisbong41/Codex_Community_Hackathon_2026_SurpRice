@@ -1,4 +1,7 @@
-const API_BASE = import.meta.env?.VITE_API_BASE || "http://127.0.0.1:8000/api";
+// Production builds must set VITE_API_BASE; the localhost default applies only to development and tests.
+const API_BASE = (import.meta.env?.VITE_API_BASE || (import.meta.env?.PROD ? '' : 'http://127.0.0.1:8000/api')).replace(/\/$/, '');
+
+export const apiConfigured = Boolean(API_BASE);
 
 // Supplies the signed-in user's Firebase ID token (or null). Set by firebaseClient when auth is configured.
 let tokenProvider = async () => null;
@@ -38,6 +41,7 @@ function errorDetail(detail) {
 }
 
 async function maintenanceRequest(path, options = {}) {
+  if (!API_BASE) throw new Error('This build has no API address configured (VITE_API_BASE).');
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, await withAuth(options));
@@ -95,5 +99,16 @@ export function calibrateHealthyReference(machineId, start, end) {
   return maintenanceRequest(`/machines/${encodeURIComponent(machineId)}/healthy-reference`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ start, end }),
+  });
+}
+
+export function fetchSimulationStatus({ signal } = {}) {
+  return maintenanceRequest('/demo/simulation', { signal });
+}
+
+export function runSimulation(minutes) {
+  return maintenanceRequest('/demo/simulation', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ minutes }),
   });
 }
