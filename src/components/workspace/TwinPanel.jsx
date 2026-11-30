@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import FactoryScene from '../digitalTwin/FactoryScene';
 import QuickDeployBar from '../stage/QuickDeployBar';
-import AiChatBox from '../stage/AiChatBox';
+import AssetBriefing from './AssetBriefing';
 import { Icon } from '../ui/icons';
 import { IconButton, PanelActions, PanelHeader, PanelTitle, SegmentButton, Segmented, SourceTag, StatusTag } from '../ui/kit';
 import { LINE_COLORS, T } from '../../styles/theme';
@@ -75,7 +75,7 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
   const [sceneKey, setSceneKey] = useState(0);
   const [planner, setPlanner] = useState(false);
   const [assistant, setAssistant] = useState(false);
-  const [health, setHealth] = useState(null);
+  const [briefing, setBriefing] = useState({ data: null, error: '' });
   const tab = currentTab === 'bearing' ? 'dashboard' : currentTab;
   const go = (id) => navigate(`/${id}/${tab}`);
   const selectedMachine = machines.find((m) => m.id === mId);
@@ -84,7 +84,9 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
   useEffect(() => {
     if (!assistant) return undefined;
     const controller = new AbortController();
-    fetchDashboard(mId, { signal: controller.signal }).then((d) => setHealth(d.asset)).catch(() => setHealth(null));
+    fetchDashboard(mId, { signal: controller.signal })
+      .then((data) => setBriefing({ data, error: '' }))
+      .catch((err) => { if (err.name !== 'AbortError') setBriefing({ data: null, error: err.message }); });
     return () => controller.abort();
   }, [assistant, mId]);
 
@@ -107,7 +109,7 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
             <Icon name="reset" /></IconButton>
           <IconButton title="Layout planner (simulation)" aria-label="Layout planner (simulation)" $active={planner}
             onClick={() => setPlanner((v) => !v)} disabled={parsed.kind !== 'overall'}><Icon name="layers" /></IconButton>
-          <IconButton title="Assistant (rule-based demo)" aria-label="Assistant (rule-based demo)" $active={assistant}
+          <IconButton title="Briefing (rule-based, from backend data)" aria-label="Asset briefing" $active={assistant}
             onClick={() => setAssistant((v) => !v)}><Icon name="chat" /></IconButton>
           <IconButton title={maximized ? 'Restore panels' : 'Maximise twin'} aria-label={maximized ? 'Restore panels' : 'Maximise twin'}
             onClick={onMaximize}><Icon name={maximized ? 'collapse' : 'expand'} /></IconButton>
@@ -124,7 +126,8 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
         </Overlay>
         <Hint className="twin-hint">Drag to orbit · wheel to zoom · click a machine to inspect</Hint>
       </Viewport>
-      {assistant && health && <AiChatBox mId={mId} healthData={health} currentStatus={health.status || 'normal'} />}
+      {assistant && <AssetBriefing data={briefing.data} error={briefing.error} machine={selectedMachine}
+        onOpenPlan={() => navigate(`/${mId}/maintenance`)} onClose={() => setAssistant(false)} />}
     </Wrap>
   );
 }
