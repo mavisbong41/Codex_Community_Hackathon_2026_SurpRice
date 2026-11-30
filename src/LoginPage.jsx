@@ -1,369 +1,141 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import styled, { keyframes } from 'styled-components';
+import styled from 'styled-components';
 import logoSrc from './assets/SurpRice_logo.svg';
+import { Icon } from './components/ui/icons';
+import { Button, Field, SourceTag, TextInput } from './components/ui/kit';
+import { T } from './styles/theme';
 
-const fadeUp = keyframes`
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
-`;
-
-const sweep = keyframes`
-  from { transform: translateX(-120%); }
-  to { transform: translateX(120%); }
-`;
-
-const pulse = keyframes`
-  0%, 100% { opacity: 1; }
-  50% { opacity: .45; }
-`;
-
-const Root = styled.div`
+const Root = styled.main`
   min-height: 100vh;
-  width: 100%;
   display: grid;
-  grid-template-columns: minmax(520px, 1.15fr) minmax(380px, .85fr);
-  background:
-    linear-gradient(90deg, rgba(15,23,42,.045) 1px, transparent 1px),
-    linear-gradient(0deg, rgba(15,23,42,.04) 1px, transparent 1px),
-    #f6f8fb;
-  background-size: 36px 36px;
-  color: #0f172a;
-  font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
-  overflow: hidden;
-
-  @media (max-width: 980px) {
-    grid-template-columns: 1fr;
-    overflow: auto;
-  }
+  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 460px);
+  background: ${T.bg};
+  @media (max-width: 860px) { grid-template-columns: 1fr; }
 `;
 
-const OperationsSide = styled.section`
-  position: relative;
-  padding: 34px;
+const Intro = styled.section`
+  padding: 40px 56px;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  border-right: 1px solid #dbe3ef;
-  background:
-    radial-gradient(circle at 24% 24%, rgba(37,99,235,.11), transparent 28%),
-    radial-gradient(circle at 74% 72%, rgba(5,150,105,.09), transparent 26%),
-    rgba(255,255,255,.42);
-`;
-
-const BrandRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  animation: ${fadeUp} .45s ease both;
-`;
-
-const LogoBox = styled.div`
-  width: 46px;
-  height: 46px;
-  border-radius: 10px;
-  background: #fff;
-  border: 1px solid #dbe3ef;
-  box-shadow: 0 12px 28px rgba(15,23,42,.08);
-  display: grid;
-  place-items: center;
-`;
-
-const Logo = styled.img`
-  width: 30px;
-  height: 30px;
-`;
-
-const BrandName = styled.div`
-  font-size: 1.28rem;
-  font-weight: 800;
-  letter-spacing: -.03em;
-`;
-
-const BrandMeta = styled.div`
-  margin-top: 2px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .56rem;
-  letter-spacing: .18em;
-  text-transform: uppercase;
-  color: #2563eb;
-`;
-
-const Hero = styled.div`
-  margin-top: auto;
-  margin-bottom: auto;
-  max-width: 760px;
-  animation: ${fadeUp} .55s .08s ease both;
-`;
-
-const Eyebrow = styled.div`
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid #cbd5e1;
-  background: rgba(255,255,255,.68);
-  border-radius: 999px;
-  padding: 7px 11px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .58rem;
-  font-weight: 700;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: #475569;
-`;
-
-const LiveDot = styled.span`
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #059669;
-  box-shadow: 0 0 0 4px rgba(5,150,105,.12);
-  animation: ${pulse} 1.9s ease infinite;
-`;
-
-const HeroTitle = styled.h1`
-  margin: 26px 0 0;
-  max-width: 680px;
-  font-size: clamp(2.7rem, 5.4vw, 5.35rem);
-  line-height: .93;
-  letter-spacing: -.065em;
-  font-weight: 760;
-  color: #0f172a;
-`;
-
-const HeroCopy = styled.p`
-  margin: 22px 0 0;
-  max-width: 610px;
-  font-size: 1rem;
-  line-height: 1.75;
-  color: #475569;
-`;
-
-const Architecture = styled.div`
-  margin-top: 30px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-`;
-
-const Node = styled.div`
-  min-height: 96px;
-  border: 1px solid #dbe3ef;
-  background: rgba(255,255,255,.76);
-  border-radius: 8px;
-  padding: 13px;
+  justify-content: center;
+  gap: 28px;
   position: relative;
-  overflow: hidden;
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: ${(p) => p.$tone};
+  border-right: 1px solid ${T.border};
+  background: ${T.surface};
+  @media (max-width: 860px) {
+    border-right: none; border-bottom: 1px solid ${T.border}; padding: 80px 20px 28px;
+    & > div:first-child { left: 20px; }
   }
 `;
 
-const NodeLabel = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .52rem;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: #64748b;
+const Brand = styled.div`
+  position: absolute;
+  top: 28px;
+  left: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  img { height: 34px; }
+  strong { font-size: 16px; }
+  span { display: block; font-size: 12px; color: ${T.muted}; }
 `;
 
-const NodeValue = styled.div`
-  margin-top: 12px;
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: #0f172a;
+const Headline = styled.h1`
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.25;
+  max-width: 560px;
+  color: ${T.text};
 `;
 
-const NodeSub = styled.div`
-  margin-top: 6px;
-  font-size: .68rem;
-  line-height: 1.45;
-  color: #64748b;
+const Lead = styled.p`
+  font-size: 14px;
+  line-height: 1.6;
+  color: ${T.sub};
+  max-width: 600px;
+`;
+
+const Capabilities = styled.ul`
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid ${T.border};
+  @media (max-width: 1100px) { grid-template-columns: 1fr; }
+  border-radius: 8px;
+  max-width: 720px;
+  li {
+    display: grid;
+    grid-template-columns: 18px 1fr;
+    gap: 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid ${T.border};
+    &:nth-child(odd) { border-right: 1px solid ${T.border}; }
+    &:nth-last-child(-n+2) { border-bottom: none; }
+    font-size: 12.5px;
+    color: ${T.sub};
+    line-height: 1.5;
+  }
+  li strong { display: block; color: ${T.text}; font-size: 13px; font-weight: 600; }
+  svg { color: ${T.accent}; margin-top: 2px; }
+`;
+
+const Sources = styled.div`
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  color: ${T.muted};
 `;
 
 const FormSide = styled.section`
-  min-height: 100vh;
-  padding: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255,255,255,.72);
-  backdrop-filter: blur(16px);
+  padding: 32px 24px;
 `;
 
-const LoginPanel = styled.div`
-  width: min(100%, 430px);
-  border: 1px solid #dbe3ef;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 24px 70px rgba(15,23,42,.12);
-  overflow: hidden;
-  animation: ${fadeUp} .55s .12s ease both;
-`;
-
-const PanelHeader = styled.div`
-  padding: 24px 24px 18px;
-  border-bottom: 1px solid #eef2f7;
-`;
-
-const PanelKicker = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .54rem;
-  font-weight: 800;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: #2563eb;
-`;
-
-const PanelTitle = styled.div`
-  margin-top: 10px;
-  font-size: 1.35rem;
-  font-weight: 800;
-  letter-spacing: -.035em;
-`;
-
-const PanelBody = styled.div`
-  padding: 22px 24px 24px;
-`;
-
-const Field = styled.label`
-  display: block;
-  margin-bottom: 14px;
-`;
-
-const FieldLabel = styled.div`
-  margin-bottom: 7px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .54rem;
-  font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: #64748b;
-`;
-
-const Input = styled.input`
+const Form = styled.form`
   width: 100%;
-  box-sizing: border-box;
-  border: 1px solid ${(p) => (p.$focused ? '#2563eb' : '#dbe3ef')};
-  border-radius: 8px;
-  background: ${(p) => (p.$focused ? '#fff' : '#f8fafc')};
-  padding: 13px 13px;
-  outline: none;
-  color: #0f172a;
-  font-size: .84rem;
-  font-weight: 650;
-  transition: border-color .16s, box-shadow .16s, background .16s;
-  box-shadow: ${(p) => (p.$focused ? '0 0 0 4px rgba(37,99,235,.1)' : 'none')};
-
-  &::placeholder {
-    color: #94a3b8;
-    font-weight: 500;
-  }
-`;
-
-const Submit = styled.button`
-  width: 100%;
-  border: 0;
-  border-radius: 8px;
-  padding: 13px 14px;
-  margin-top: 4px;
-  color: ${(p) => (p.disabled ? '#94a3b8' : '#fff')};
-  background: ${(p) => (p.disabled ? '#e2e8f0' : '#1748c8')};
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .64rem;
-  font-weight: 800;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  cursor: ${(p) => (p.disabled ? 'not-allowed' : 'pointer')};
-  position: relative;
-  overflow: hidden;
-  box-shadow: ${(p) => (p.disabled ? 'none' : '0 12px 24px rgba(23,72,200,.24)')};
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), transparent);
-    animation: ${(p) => (p.disabled ? 'none' : sweep)} 2.8s ease infinite;
-  }
-`;
-
-const Guest = styled.button`
-  width: 100%;
-  border: 1px solid #dbe3ef;
-  border-radius: 8px;
-  padding: 12px 14px;
-  margin-top: 10px;
-  background: #fff;
-  color: #475569;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .6rem;
-  font-weight: 800;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: border-color .16s, color .16s, background .16s;
-
-  &:hover {
-    border-color: #93c5fd;
-    color: #1748c8;
-    background: #eff6ff;
-  }
-`;
-
-const TrustGrid = styled.div`
+  max-width: 360px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 18px;
+  gap: 14px;
+  h2 { font-size: 18px; font-weight: 600; }
+  p { font-size: 12.5px; color: ${T.sub}; line-height: 1.5; }
 `;
 
-const TrustItem = styled.div`
-  border: 1px solid #e2e8f0;
-  border-radius: 7px;
-  padding: 9px;
-  background: #f8fafc;
-`;
-
-const TrustValue = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .66rem;
-  font-weight: 800;
-  color: ${(p) => p.$color || '#0f172a'};
-`;
-
-const TrustLabel = styled.div`
-  margin-top: 3px;
-  font-size: .56rem;
-  line-height: 1.35;
-  color: #64748b;
-`;
-
-const Footer = styled.div`
-  padding: 13px 24px;
-  border-top: 1px solid #eef2f7;
+const Divider = styled.div`
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: 10px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .52rem;
-  letter-spacing: .08em;
-  color: #94a3b8;
+  font-size: 11.5px;
+  color: ${T.muted};
+  &::before, &::after { content: ''; flex: 1; height: 1px; background: ${T.border}; }
 `;
+
+const Note = styled.p`
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid ${T.border};
+  border-radius: 6px;
+  background: ${T.surfaceAlt};
+  font-size: 12px !important;
+  svg { flex-shrink: 0; color: ${T.muted}; margin-top: 1px; }
+`;
+
+const CAPABILITIES = [
+  ['twin', 'Factory digital twin', 'Three lines and twelve machines with status from the backend prediction service.'],
+  ['dashboard', 'Telemetry and RUL', 'Channel history, change points, degradation evidence and remaining useful life with its basis.'],
+  ['wrench', 'Maintenance planning', 'Evidence-based recommendations you can schedule, reschedule and complete.'],
+  ['bearing', 'Real bearing data', 'XJTU-SY run-to-failure vibration replayed as historical lab evidence.'],
+];
 
 export default function LoginPage({ onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [focusField, setFocusField] = useState(null);
   const navigate = useNavigate();
-
   const canSubmit = email.length > 0 && password.length > 0;
 
   const enter = (userData) => {
@@ -371,126 +143,59 @@ export default function LoginPage({ onLogin }) {
     navigate('/welcome');
   };
 
-  const handleLogin = () => {
-    if (!canSubmit) return;
-    enter({ email });
-  };
-
-  const handleKeyDown = (event) => {
-    if (event.key === 'Enter') handleLogin();
+  const submit = (event) => {
+    event.preventDefault();
+    if (canSubmit) enter({ email });
   };
 
   return (
     <Root>
-      <OperationsSide>
-        <BrandRow>
-          <LogoBox>
-            <Logo src={logoSrc} alt="SurpRice" />
-          </LogoBox>
-          <div>
-            <BrandName>SurpRice</BrandName>
-            <BrandMeta>Predictive Maintenance Twin</BrandMeta>
-          </div>
-        </BrandRow>
-
-        <Hero>
-          <Eyebrow><LiveDot /> Backend connected · Model ready</Eyebrow>
-          <HeroTitle>Rice mill operations, mirrored and predicted.</HeroTitle>
-          <HeroCopy>
-            Secure access to the SME digital twin: live telemetry, Firebase history,
-            trained RUL inference, anomaly change-points, and maintenance planning
-            in one operator console.
-          </HeroCopy>
-
-          <Architecture>
-            <Node $tone="#2563eb">
-              <NodeLabel>Ingestion</NodeLabel>
-              <NodeValue>1,800 rows</NodeValue>
-              <NodeSub>Seeded temperature, vibration, load and energy telemetry.</NodeSub>
-            </Node>
-            <Node $tone="#059669">
-              <NodeLabel>Model</NodeLabel>
-              <NodeValue>GBR v2</NodeValue>
-              <NodeSub>Persisted RUL regressor with noise-aware features.</NodeSub>
-            </Node>
-            <Node $tone="#d97706">
-              <NodeLabel>Risk</NodeLabel>
-              <NodeValue>RUL alerts</NodeValue>
-              <NodeSub>Change-point and factor explanations for operators.</NodeSub>
-            </Node>
-            <Node $tone="#7c3aed">
-              <NodeLabel>Action</NodeLabel>
-              <NodeValue>Schedule</NodeValue>
-              <NodeSub>Maintenance actions stored through the backend API.</NodeSub>
-            </Node>
-          </Architecture>
-        </Hero>
-      </OperationsSide>
+      <Intro>
+        <Brand>
+          <img src={logoSrc} alt="" />
+          <div><strong>SurpRice</strong><span>Predictive maintenance for rice mills</span></div>
+        </Brand>
+        <div style={{ display: 'grid', gap: 12 }}>
+          <Headline>Monitor machine condition, plan maintenance, and see the evidence behind every prediction.</Headline>
+          <Lead>
+            An operator workspace combining a 3D factory twin, condition monitoring and maintenance planning. Every figure is tagged with where
+            it comes from, so demo data is never mistaken for plant measurements.
+          </Lead>
+        </div>
+        <Capabilities>
+          {CAPABILITIES.map(([icon, title, text]) => (
+            <li key={title}><Icon name={icon} /><div><strong>{title}</strong>{text}</div></li>
+          ))}
+        </Capabilities>
+        <Sources>
+          Data sources used in this demo:
+          <SourceTag source="synthetic" />
+          <SourceTag source="benchmark" />
+          <SourceTag source="measured" />
+        </Sources>
+      </Intro>
 
       <FormSide>
-        <LoginPanel>
-          <PanelHeader>
-            <PanelKicker>Operator Access</PanelKicker>
-            <PanelTitle>Sign in to the digital twin</PanelTitle>
-          </PanelHeader>
-
-          <PanelBody>
-            <Field>
-              <FieldLabel>Email</FieldLabel>
-              <Input
-                type="email"
-                placeholder="operator@rice-mill.local"
-                value={email}
-                $focused={focusField === 'email'}
-                onFocus={() => setFocusField('email')}
-                onBlur={() => setFocusField(null)}
-                onChange={(event) => setEmail(event.target.value)}
-                onKeyDown={handleKeyDown}
-              />
-            </Field>
-
-            <Field>
-              <FieldLabel>Password</FieldLabel>
-              <Input
-                type="password"
-                placeholder="Enter secure password"
-                value={password}
-                $focused={focusField === 'password'}
-                onFocus={() => setFocusField('password')}
-                onBlur={() => setFocusField(null)}
-                onChange={(event) => setPassword(event.target.value)}
-                onKeyDown={handleKeyDown}
-              />
-            </Field>
-
-            <Submit onClick={handleLogin} disabled={!canSubmit}>
-              Enter Operations Center
-            </Submit>
-            <Guest onClick={() => enter({ email: 'guest' })}>
-              Continue as Review Guest
-            </Guest>
-
-            <TrustGrid>
-              <TrustItem>
-                <TrustValue $color="#059669">API</TrustValue>
-                <TrustLabel>FastAPI service</TrustLabel>
-              </TrustItem>
-              <TrustItem>
-                <TrustValue $color="#2563eb">DB</TrustValue>
-                <TrustLabel>Firebase history</TrustLabel>
-              </TrustItem>
-              <TrustItem>
-                <TrustValue $color="#d97706">RUL</TrustValue>
-                <TrustLabel>Model inference</TrustLabel>
-              </TrustItem>
-            </TrustGrid>
-          </PanelBody>
-
-          <Footer>
-            <span>SurpRice v2.1</span>
-            <span>ASEAN SME Resilience</span>
-          </Footer>
-        </LoginPanel>
+        <Form onSubmit={submit} aria-label="Sign in">
+          <div style={{ display: 'grid', gap: 4 }}>
+            <h2>Sign in</h2>
+            <p>Use your operator email, or continue as a guest to review the demo.</p>
+          </div>
+          <Field>Email
+            <TextInput type="email" autoComplete="username" placeholder="operator@rice-mill.local" value={email}
+              onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field>Password
+            <TextInput type="password" autoComplete="current-password" value={password}
+              onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <Button type="submit" $variant="primary" disabled={!canSubmit}>Sign in</Button>
+          <Divider>or</Divider>
+          <Button onClick={() => enter({ email: 'guest' })}>Continue as Review Guest</Button>
+          <Note><Icon name="info" size={14} />
+            <span>Demo access only: sign-in is checked in the browser, not by a server, and grants no extra permissions.</span>
+          </Note>
+        </Form>
       </FormSide>
     </Root>
   );

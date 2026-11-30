@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './components/layout/MainLayout';
 import LoginPage from './LoginPage';
 import WelcomePage from './WelcomePage';
+import GlobalStyle from './styles/globalStyle';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -19,6 +20,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <GlobalStyle />
       <Routes>
 
         {/* ✅ Login — navigates to /welcome on success */}

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styled, { css } from 'styled-components';
 import { NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import GlobalStyle from '../../styles/globalStyle';
 import { LINE_COLORS, STATUS_CONFIG, T } from '../../styles/theme';
 import logoSrc from '../../assets/SurpRice_logo.svg';
 
@@ -573,7 +572,6 @@ function Shell({ user, onLogout }) {
 export default function MainLayout({ user, onLogout }) {
   return (
     <FactoryDataProvider>
-      <GlobalStyle />
       <Shell user={user} onLogout={onLogout} />
     </FactoryDataProvider>
   );

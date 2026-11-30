@@ -1,763 +1,224 @@
-import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import styled, { keyframes } from 'styled-components';
-import LightweightFactoryTwin from './components/stage/LightweightFactoryTwin';
-import { fetchDashboard } from './services/backendApi';
-import { formatRul, formatRulMetric, rulBasisLabel } from './services/rulUnits';
-
-const fadeUp = keyframes`
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
-`;
-
-const pulse = keyframes`
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(5,150,105,.24); }
-  50% { opacity: .65; box-shadow: 0 0 0 7px rgba(5,150,105,0); }
-`;
-
-const boot = keyframes`
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-`;
+import styled from 'styled-components';
+import logoSrc from './assets/SurpRice_logo.svg';
+import { FactoryDataProvider, useFactoryData } from './context/FactoryData';
+import { Icon } from './components/ui/icons';
+import {
+  Button, Callout, Dot, LoadingBlock, Panel, PanelBody, PanelHeader, PanelMeta, PanelTitle, SourceTag, StatusTag, Table,
+} from './components/ui/kit';
+import { LINE_COLORS, STATUS_CONFIG, T } from './styles/theme';
+import { LINES, machineStatus } from './services/assetView';
+import { formatRul } from './services/rulUnits';
 
 const Root = styled.div`
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
+  min-height: 100vh;
+  background: ${T.bg};
   display: grid;
-  grid-template-rows: 56px 1fr;
-  background:
-    linear-gradient(90deg, rgba(15,23,42,.04) 1px, transparent 1px),
-    linear-gradient(0deg, rgba(15,23,42,.035) 1px, transparent 1px),
-    #f5f7fb;
-  background-size: 34px 34px;
-  color: #0f172a;
-  font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
+  grid-template-rows: 46px 1fr;
 `;
 
-const TopBar = styled.header`
+const Top = styled.header`
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 0 22px;
-  background: rgba(255,255,255,.92);
-  border-bottom: 1px solid #dbe3ef;
-  box-shadow: 0 1px 10px rgba(15,23,42,.05);
-  z-index: 5;
-`;
-
-const Brand = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 214px;
-`;
-
-const BrandMark = styled.div`
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1748c8;
-  font-weight: 900;
-`;
-
-const BrandText = styled.div`
-  font-size: .95rem;
-  font-weight: 850;
-  letter-spacing: -.03em;
-`;
-
-const TopDivider = styled.div`
-  width: 1px;
-  height: 24px;
-  background: #dbe3ef;
-`;
-
-const StatusRail = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-`;
-
-const StatusPill = styled.div`
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid ${(p) => p.$warn ? '#fde68a' : '#dbe3ef'};
-  background: ${(p) => p.$warn ? '#fffbeb' : '#fff'};
-  border-radius: 999px;
-  padding: 6px 10px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .55rem;
-  font-weight: 800;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: ${(p) => p.$warn ? '#b45309' : '#475569'};
-  white-space: nowrap;
-`;
-
-const LiveDot = styled.span`
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: ${(p) => p.$warn ? '#d97706' : '#059669'};
-  animation: ${pulse} 2.2s ease infinite;
-`;
-
-const UserBlock = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`;
-
-const Avatar = styled.div`
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #dbe3ef;
-  background: #f8fafc;
-  font-weight: 900;
-  color: #1748c8;
-`;
-
-const UserName = styled.div`
-  font-size: .7rem;
-  font-weight: 800;
-`;
-
-const UserRole = styled.div`
-  margin-top: 2px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .46rem;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: #64748b;
+  gap: 12px;
+  padding: 0 16px;
+  background: ${T.surface};
+  border-bottom: 1px solid ${T.border};
+  img { height: 24px; }
+  strong { font-size: 14px; }
 `;
 
 const Main = styled.main`
-  min-height: 0;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr) 360px;
-  gap: 14px;
-  padding: 14px;
-
-  @media (max-width: 1180px) {
-    grid-template-columns: 290px minmax(0, 1fr);
-  }
+  gap: 16px;
+  align-content: start;
 `;
 
-const Column = styled.section`
-  min-height: 0;
+const Hero = styled.section`
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-`;
-
-const Card = styled.div`
-  background: rgba(255,255,255,.94);
-  border: 1px solid #dbe3ef;
-  border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(15,23,42,.06);
-  overflow: hidden;
-  animation: ${fadeUp} .46s ${(p) => p.$delay || 0}s ease both;
-`;
-
-const CardHead = styled.div`
-  display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border-bottom: 1px solid #eef2f7;
-  background: #fbfdff;
-`;
-
-const CardTitle = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .56rem;
-  font-weight: 900;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: #1748c8;
-`;
-
-const CardMeta = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .5rem;
-  color: #64748b;
-  white-space: nowrap;
-`;
-
-const OverviewCard = styled(Card)`
-  padding: 18px;
-`;
-
-const Greeting = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .56rem;
-  font-weight: 900;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  color: #059669;
-`;
-
-const BigName = styled.div`
-  margin-top: 10px;
-  font-size: 1.55rem;
-  font-weight: 850;
-  letter-spacing: -.045em;
-`;
-
-const OverviewCopy = styled.div`
-  margin-top: 10px;
-  font-size: .78rem;
-  line-height: 1.65;
-  color: #475569;
-`;
-
-const PrimaryButton = styled.button`
-  width: 100%;
-  margin-top: 16px;
-  border: 0;
-  border-radius: 8px;
-  padding: 12px;
-  background: #1748c8;
-  color: #fff;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .62rem;
-  font-weight: 900;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  cursor: pointer;
-  box-shadow: 0 12px 24px rgba(23,72,200,.22);
-`;
-
-const SecondaryButton = styled.button`
-  width: 100%;
-  margin-top: 8px;
-  border: 1px solid #dbe3ef;
-  border-radius: 8px;
-  padding: 11px;
-  background: #fff;
-  color: #64748b;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .56rem;
-  font-weight: 900;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  cursor: pointer;
-`;
-
-const KpiGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-`;
-
-const Kpi = styled(Card)`
-  padding: 13px;
-`;
-
-const KpiLabel = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .5rem;
-  font-weight: 900;
-  letter-spacing: .13em;
-  text-transform: uppercase;
-  color: #64748b;
-`;
-
-const KpiValue = styled.div`
-  margin-top: 8px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: 1.35rem;
-  font-weight: 900;
-  color: ${(p) => p.$tone || '#0f172a'};
-`;
-
-const KpiSub = styled.div`
-  margin-top: 5px;
-  font-size: .62rem;
-  line-height: 1.4;
-  color: #64748b;
-`;
-
-const TwinCard = styled(Card)`
-  min-height: 0;
-  flex: 1;
-  position: relative;
-`;
-
-const TwinStage = styled.div`
-  position: absolute;
-  inset: 45px 0 0;
-  background: #f8fafc;
-`;
-
-const TwinOverlay = styled.div`
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  display: flex;
+  gap: 16px;
   flex-wrap: wrap;
-  gap: 8px;
-  z-index: 3;
+  h1 { font-size: 22px; font-weight: 600; }
+  p { font-size: 13px; color: ${T.sub}; margin-top: 4px; max-width: 640px; line-height: 1.5; }
 `;
 
-const OverlayBadge = styled.div`
-  border: 1px solid #dbe3ef;
-  background: rgba(255,255,255,.9);
-  border-radius: 7px;
-  padding: 8px 10px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .52rem;
-  font-weight: 900;
-  color: ${(p) => p.$tone || '#1748c8'};
-`;
-
-const MiddleTop = styled.div`
+const Grid = styled.div`
   display: grid;
-  grid-template-columns: 1.2fr .8fr;
-  gap: 14px;
-  min-height: 210px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  @media (max-width: 900px) { grid-template-columns: 1fr; }
 `;
 
-const ModelBody = styled.div`
-  padding: 14px;
-`;
-
-const ModelName = styled.div`
-  font-size: 1rem;
-  font-weight: 850;
-  letter-spacing: -.025em;
-`;
-
-const ModelCopy = styled.div`
-  margin-top: 8px;
-  font-size: .73rem;
-  line-height: 1.6;
-  color: #475569;
-`;
-
-const MetricRow = styled.div`
+const Routes = styled.div`
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 13px;
-`;
-
-const Metric = styled.div`
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  border-radius: 8px;
-  padding: 10px;
-`;
-
-const MetricLabel = styled.div`
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .48rem;
-  font-weight: 900;
-  letter-spacing: .12em;
-  color: #64748b;
-`;
-
-const MetricValue = styled.div`
-  margin-top: 7px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .94rem;
-  font-weight: 900;
-  color: #0f172a;
-`;
-
-const Pipeline = styled.div`
-  padding: 14px;
-`;
-
-const PipeStep = styled.div`
-  display: grid;
-  grid-template-columns: 22px 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid #eef2f7;
-
-  &:last-child {
-    border-bottom: 0;
-  }
 `;
 
-const StepIndex = styled.div`
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+const RouteButton = styled.button.attrs({ type: 'button' })`
   display: grid;
-  place-items: center;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1748c8;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .56rem;
-  font-weight: 900;
-`;
-
-const StepTitle = styled.div`
-  font-size: .72rem;
-  font-weight: 850;
-`;
-
-const StepDesc = styled.div`
-  margin-top: 3px;
-  font-size: .62rem;
-  line-height: 1.45;
-  color: #64748b;
-`;
-
-const RiskList = styled.div`
-  padding: 8px 14px 14px;
-`;
-
-const RiskRow = styled.div`
-  display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 20px 1fr;
   gap: 10px;
-  padding: 11px 0;
-  border-bottom: 1px solid #eef2f7;
-
-  &:last-child {
-    border-bottom: 0;
-  }
-`;
-
-const RiskName = styled.div`
-  font-size: .72rem;
-  font-weight: 850;
-`;
-
-const RiskDesc = styled.div`
-  margin-top: 3px;
-  font-size: .62rem;
-  color: #64748b;
-`;
-
-const RiskBadge = styled.div`
-  align-self: start;
-  border: 1px solid ${(p) => p.$danger ? '#fecaca' : p.$warn ? '#fde68a' : '#bbf7d0'};
-  background: ${(p) => p.$danger ? '#fef2f2' : p.$warn ? '#fffbeb' : '#f0fdf4'};
-  color: ${(p) => p.$danger ? '#dc2626' : p.$warn ? '#b45309' : '#059669'};
-  border-radius: 999px;
-  padding: 5px 8px;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: .52rem;
-  font-weight: 900;
-`;
-
-const ActionGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 14px;
-`;
-
-const ActionCard = styled.button`
-  border: 1px solid #dbe3ef;
-  background: #fff;
-  border-radius: 9px;
-  padding: 13px;
   text-align: left;
+  padding: 12px 14px;
+  background: ${T.surface};
+  border: 1px solid ${T.border};
+  border-radius: 8px;
   cursor: pointer;
-  transition: transform .16s, border-color .16s, box-shadow .16s;
-
-  &:hover {
-    transform: translateY(-2px);
-    border-color: #93c5fd;
-    box-shadow: 0 12px 24px rgba(15,23,42,.08);
-  }
+  color: ${T.text};
+  font: inherit;
+  svg { color: ${T.accent}; margin-top: 1px; }
+  strong { display: block; font-size: 13px; font-weight: 600; }
+  span { font-size: 12px; color: ${T.sub}; line-height: 1.45; }
+  &:hover { border-color: ${T.borderStrong}; background: ${T.surfaceAlt}; }
 `;
 
-const ActionTitle = styled.div`
-  font-size: .76rem;
-  font-weight: 850;
-  color: #0f172a;
+const AlertRow = styled.button.attrs({ type: 'button' })`
+  display: grid;
+  grid-template-columns: 10px 1fr;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 0;
+  border: none;
+  border-bottom: 1px solid ${T.border};
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: ${T.text};
+  &:last-child { border-bottom: none; }
+  strong { display: block; font-size: 12.5px; font-weight: 600; }
+  span { font-size: 12px; color: ${T.sub}; }
+  &:hover strong { color: ${T.accent}; }
+  i { margin-top: 5px; }
 `;
 
-const ActionDesc = styled.div`
-  margin-top: 6px;
-  font-size: .62rem;
-  line-height: 1.45;
-  color: #64748b;
-`;
+const ROUTES = [
+  ['dashboard', 'Monitoring', 'Twin, telemetry channels, RUL and degradation evidence for any asset.', '/overall/dashboard'],
+  ['wrench', 'Maintenance', 'Open recommendations, schedule and complete actions, review history.', '/overall/maintenance'],
+  ['bearing', 'Real bearing data', 'Measured XJTU-SY vibration replay with provisional warnings.', '/overall/bearing'],
+  ['simulate', 'Simulators', 'Parametric what-if tools; outputs follow from assumed inputs.', '/overall/ai-prediction'],
+];
 
-const RightColumn = styled(Column)`
-  @media (max-width: 1180px) {
-    display: none;
-  }
-`;
+function userName(user) {
+  if (!user || user.email === 'guest') return 'Review Guest';
+  return (user.email.split('@')[0] || 'Operator').replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
-const BootLine = styled.div`
-  margin-top: 10px;
-  height: 3px;
-  background: #e2e8f0;
-  border-radius: 999px;
-  overflow: hidden;
-
-  &::after {
-    content: '';
-    display: block;
-    height: 100%;
-    background: ${(p) => p.$tone || '#1748c8'};
-    transform-origin: left;
-    animation: ${boot} .8s .15s cubic-bezier(.34,1.2,.64,1) both;
-  }
-`;
-
-const fallback = {
-  prediction: {
-    rulValue: 132,
-    rulUnit: 'hours',
-    rulBasis: 'mock_demo',
-    state: 'Watch',
-    confidence: 84,
-    modelVersion: 'local-fallback',
-    topFactors: [
-      { label: 'Vibration slope', impact: 42 },
-      { label: 'Thermal drift', impact: 26 },
-      { label: 'Load variance', impact: 19 },
-    ],
-  },
-  modelReadiness: {
-    model: 'GradientBoostingRegressor RUL model',
-    validation: { mae: null, rmse: null, r2: null, unit: null },
-  },
-  asset: { healthScore: 78, status: 'warning' },
-};
-
-export default function WelcomePage({ user, onLogout }) {
+function Content({ user, onLogout }) {
   const navigate = useNavigate();
-  const [dashboard, setDashboard] = useState(null);
-  const [backendState, setBackendState] = useState('checking');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchDashboard('overall', { signal: controller.signal })
-      .then((payload) => {
-        setDashboard(payload);
-        setBackendState('live');
-      })
-      .catch(() => {
-        setDashboard(null);
-        setBackendState('fallback');
-      });
-    return () => controller.abort();
-  }, []);
-
-  const data = dashboard || fallback;
-  const prediction = data.prediction || fallback.prediction;
-  const model = data.modelReadiness || fallback.modelReadiness;
-  const health = dashboard ? data.asset?.healthScore : fallback.asset.healthScore;
-  const userName = useMemo(() => {
-    if (!user || user.email === 'guest') return 'Review Guest';
-    return (user.email.split('@')[0] || 'Operator')
-      .replace(/[._-]/g, ' ')
-      .replace(/\b\w/g, (char) => char.toUpperCase());
-  }, [user]);
-
-  const isLive = backendState === 'live';
-  const isChecking = backendState === 'checking';
-  const stateTone = prediction.state === 'Impaired' ? '#dc2626' : prediction.state === 'Healthy' ? '#059669' : '#d97706';
-
-  const pipeline = [
-    ['Firestore DB', 'Firebase stores machine, telemetry, prediction, maintenance and model run collections.'],
-    ['Feature Layer', 'Missing fill, robust clipping, rolling median, slopes and variance features.'],
-    ['RUL Inference', `${model.model} returns model-backed remaining useful life and confidence.`],
-    ['Operator Action', 'Dashboard explains top factors; the API schedules hour-based predictions only.'],
-  ];
-
-  const actions = [
-    ['Open Dashboard', 'View live RUL, health, telemetry charts and backend model metrics.', '/overall/dashboard'],
-    ['Inspect Line 3', 'Jump to the highest-risk line and review palletizer degradation.', '/line3/dashboard'],
-    ['Run Simulators', 'Use planning calculators honestly separated from the trained AI model.', '/overall/ai-prediction'],
-    ['Maintenance Schedule', 'Review RUL units before planning a maintenance action.', '/overall/maintenance'],
-  ];
+  const { machines, bearingAssets, alerts, loading, error, updatedAt } = useFactoryData();
+  const counts = machines.reduce((acc, m) => { const s = machineStatus(m); acc[s] = (acc[s] || 0) + 1; return acc; }, {});
 
   return (
     <Root>
-      <TopBar>
-        <Brand>
-          <BrandMark>SR</BrandMark>
-          <div>
-            <BrandText>SurpRice Command Center</BrandText>
-            <UserRole>Digital Twin · Predictive Maintenance</UserRole>
-          </div>
-        </Brand>
-        <TopDivider />
-        <StatusRail>
-          <StatusPill><LiveDot /> {isLive ? 'Backend live' : isChecking ? 'Checking backend' : 'Local fallback'}</StatusPill>
-          <StatusPill>{prediction.modelVersion || 'model pending'}</StatusPill>
-          <StatusPill $warn={prediction.state !== 'Healthy'}><LiveDot $warn={prediction.state !== 'Healthy'} /> RUL {formatRul(prediction)} · {prediction.state}</StatusPill>
-          <StatusPill>Firebase · Telemetry · Predictions</StatusPill>
-        </StatusRail>
-        <UserBlock>
-          <Avatar>{userName.slice(0, 1)}</Avatar>
-          <div>
-            <UserName>{userName}</UserName>
-            <UserRole>{user?.email === 'guest' ? 'Reviewer' : 'Operator'}</UserRole>
-          </div>
-        </UserBlock>
-      </TopBar>
-
+      <Top>
+        <img src={logoSrc} alt="" />
+        <strong>SurpRice</strong>
+        <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: T.sub }}>
+          <Icon name="user" size={14} />{userName(user)}
+          <Button $size="sm" $variant="ghost" onClick={onLogout}><Icon name="logout" size={14} />Sign out</Button>
+        </span>
+      </Top>
       <Main>
-        <Column>
-          <OverviewCard $delay={0}>
-            <Greeting>Authenticated session</Greeting>
-            <BigName>Welcome, {userName}</BigName>
-            <OverviewCopy>
-              This is now a full-stack predictive maintenance app: React frontend,
-              FastAPI backend, Firebase database, trained RUL model and model-backed
-              dashboard inference.
-            </OverviewCopy>
-            <PrimaryButton onClick={() => navigate('/overall/dashboard')}>Enter Dashboard</PrimaryButton>
-            <SecondaryButton onClick={onLogout}>Sign Out</SecondaryButton>
-          </OverviewCard>
+        <Hero>
+          <div>
+            <h1>Welcome, {userName(user)}</h1>
+            <p>Current factory state from the prediction service. Factory machines run on synthetic demo telemetry; the bearing assets replay real laboratory measurements.</p>
+          </div>
+          <Button $variant="primary" onClick={() => navigate('/overall/dashboard')}>Open workspace<Icon name="chevronRight" size={14} /></Button>
+        </Hero>
 
-          <KpiGrid>
-            <Kpi $delay={0.04}>
-              <KpiLabel>Factory Health</KpiLabel>
-              <KpiValue $tone={health == null || health < 70 ? '#d97706' : '#059669'}>{health == null ? 'N/A' : `${health}%`}</KpiValue>
-              <KpiSub>Aggregated from machine-level predictions.</KpiSub>
-              <BootLine $tone={health < 70 ? '#d97706' : '#059669'} />
-            </Kpi>
-            <Kpi $delay={0.08}>
-              <KpiLabel>RUL Forecast</KpiLabel>
-              <KpiValue $tone={stateTone}>{formatRul(prediction)}</KpiValue>
-              <KpiSub>{rulBasisLabel(prediction.rulBasis)}</KpiSub>
-              <BootLine $tone={stateTone} />
-            </Kpi>
-            <Kpi $delay={0.12}>
-              <KpiLabel>Model Confidence</KpiLabel>
-              <KpiValue $tone="#1748c8">{prediction.confidence == null ? 'N/A' : `${prediction.confidence}%`}</KpiValue>
-              <KpiSub>Derived from current telemetry quality.</KpiSub>
-              <BootLine />
-            </Kpi>
-            <Kpi $delay={0.16}>
-              <KpiLabel>Database</KpiLabel>
-              <KpiValue $tone="#7c3aed">Firebase</KpiValue>
-              <KpiSub>Machines, telemetry, predictions, actions, runs.</KpiSub>
-              <BootLine $tone="#7c3aed" />
-            </Kpi>
-          </KpiGrid>
-        </Column>
+        {error && !machines.length && (
+          <Callout tone="danger" title="Backend unavailable" role="alert">
+            {error}. Machine status cannot be shown until the API is reachable; the workspace will show the same message.
+          </Callout>
+        )}
 
-        <Column>
-          <MiddleTop>
-            <Card $delay={0.1}>
-              <CardHead>
-                <CardTitle>AI Model Readiness</CardTitle>
-                <CardMeta>{isLive ? 'API verified' : 'fallback view'}</CardMeta>
-              </CardHead>
-              <ModelBody>
-                <ModelName>{model.model}</ModelName>
-                <ModelCopy>
-                  The backend loads a persisted RUL regressor and returns prediction,
-                  change-point, top factors and validation metrics through `/api/dashboard`.
-                </ModelCopy>
-                <MetricRow>
-                  <Metric>
-                    <MetricLabel>MAE</MetricLabel>
-                    <MetricValue>{formatRulMetric(model.validation?.mae, model.validation?.unit)}</MetricValue>
-                  </Metric>
-                  <Metric>
-                    <MetricLabel>RMSE</MetricLabel>
-                    <MetricValue>{formatRulMetric(model.validation?.rmse, model.validation?.unit)}</MetricValue>
-                  </Metric>
-                  <Metric>
-                    <MetricLabel>R2</MetricLabel>
-                    <MetricValue>{model.validation?.r2 ?? '--'}</MetricValue>
-                  </Metric>
-                </MetricRow>
-              </ModelBody>
-            </Card>
+        <Grid>
+          <Panel>
+            <PanelHeader>
+              <PanelTitle><Icon name="factory" />Factory status</PanelTitle>
+              <PanelMeta>{updatedAt ? `updated ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}</PanelMeta>
+              <span style={{ marginLeft: 'auto' }}><SourceTag source="synthetic" /></span>
+            </PanelHeader>
+            <PanelBody>
+              {loading && !machines.length ? <LoadingBlock label="Loading machine status…" /> : machines.length > 0 && <>
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 10, fontSize: 12.5, color: T.sub }}>
+                  {['emergency', 'warning', 'unrated', 'normal'].filter((s) => counts[s]).map((s) => (
+                    <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Dot $color={STATUS_CONFIG[s].color} /><strong className="num" style={{ color: T.text }}>{counts[s]}</strong>{STATUS_CONFIG[s].label}
+                    </span>
+                  ))}
+                </div>
+                <Table>
+                  <thead><tr><th>Line</th><th>Machine</th><th>Status</th><th style={{ textAlign: 'right' }}>RUL</th></tr></thead>
+                  <tbody>
+                    {LINES.flatMap((line) => machines.filter((m) => m.lineId === line.id).map((m, i) => (
+                      <tr key={m.id} onClick={() => navigate(`/${m.id}/dashboard`)} style={{ cursor: 'pointer' }}>
+                        <td>{i === 0 && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Dot $color={LINE_COLORS[line.id]} />{line.label}</span>}</td>
+                        <td>{m.name.replace(/^Line \d+ · /, '')}</td>
+                        <td><StatusTag status={machineStatus(m)} /></td>
+                        <td className="num" style={{ textAlign: 'right' }}>{formatRul(m.prediction)}</td>
+                      </tr>
+                    )))}
+                  </tbody>
+                </Table>
+              </>}
+            </PanelBody>
+          </Panel>
 
-            <Card $delay={0.14}>
-              <CardHead>
-                <CardTitle>Top Risk Factors</CardTitle>
-                <CardMeta>Explainability</CardMeta>
-              </CardHead>
-              <RiskList>
-                {(prediction.topFactors || []).map((factor) => (
-                  <RiskRow key={factor.label}>
-                    <div>
-                      <RiskName>{factor.label}</RiskName>
-                      <RiskDesc>Feature impact from current inference window.</RiskDesc>
-                    </div>
-                    <RiskBadge $danger={factor.impact > 75} $warn={factor.impact > 40}>
-                      {factor.impact}%
-                    </RiskBadge>
-                  </RiskRow>
+          <div style={{ display: 'grid', gap: 16 }}>
+            <Panel>
+              <PanelHeader>
+                <PanelTitle><Icon name="bell" />Needs attention</PanelTitle>
+                <PanelMeta>{alerts.length} open</PanelMeta>
+              </PanelHeader>
+              <PanelBody>
+                {!loading && alerts.length === 0 && !error && <p style={{ fontSize: 12.5, color: T.sub }}>No critical or due-soon recommendations and no degradation alarms.</p>}
+                {alerts.slice(0, 6).map((a) => (
+                  <AlertRow key={a.id} onClick={() => navigate(a.route === 'bearing' ? '/overall/bearing' : `/${a.assetId}/${a.route}`)}>
+                    <Dot as="i" $color={a.severity === 'danger' ? T.danger : T.warning} />
+                    <div><strong>{a.title}</strong><span>{a.detail}</span></div>
+                  </AlertRow>
                 ))}
-              </RiskList>
-            </Card>
-          </MiddleTop>
+              </PanelBody>
+            </Panel>
+            <Panel>
+              <PanelHeader>
+                <PanelTitle><Icon name="bearing" />Laboratory assets</PanelTitle>
+                <span style={{ marginLeft: 'auto' }}><SourceTag source="measured" /></span>
+              </PanelHeader>
+              <PanelBody style={{ fontSize: 12.5, color: T.sub }}>
+                {bearingAssets.length ? `${bearingAssets.length} XJTU-SY bearing replay${bearingAssets.length > 1 ? 's' : ''} loaded. Historical test-rig data, not live plant sensors.`
+                  : 'No bearing replay has been ingested yet.'}
+              </PanelBody>
+            </Panel>
+          </div>
+        </Grid>
 
-          <TwinCard $delay={0.18}>
-            <CardHead>
-              <CardTitle>Factory Digital Twin</CardTitle>
-              <CardMeta>3 lines · 12 machines · live status overlay</CardMeta>
-            </CardHead>
-            <TwinStage>
-              <LightweightFactoryTwin mId="overall" />
-            </TwinStage>
-            <TwinOverlay>
-              <OverlayBadge>Telemetry mapped to assets</OverlayBadge>
-              <OverlayBadge $tone={stateTone}>Worst RUL {formatRul(prediction)}</OverlayBadge>
-              <OverlayBadge $tone="#059669">Backend {isLive ? 'connected' : 'optional'}</OverlayBadge>
-            </TwinOverlay>
-          </TwinCard>
-        </Column>
-
-        <RightColumn>
-          <Card $delay={0.2}>
-            <CardHead>
-              <CardTitle>Backend Pipeline</CardTitle>
-              <CardMeta>What judges can inspect</CardMeta>
-            </CardHead>
-            <Pipeline>
-              {pipeline.map(([title, desc], index) => (
-                <PipeStep key={title}>
-                  <StepIndex>{index + 1}</StepIndex>
-                  <div>
-                    <StepTitle>{title}</StepTitle>
-                    <StepDesc>{desc}</StepDesc>
-                  </div>
-                </PipeStep>
-              ))}
-            </Pipeline>
-          </Card>
-
-          <Card $delay={0.24}>
-            <CardHead>
-              <CardTitle>Operator Routes</CardTitle>
-              <CardMeta>Start work</CardMeta>
-            </CardHead>
-            <div style={{ padding: 14 }}>
-              <ActionGrid>
-                {actions.map(([title, desc, path]) => (
-                  <ActionCard key={title} onClick={() => navigate(path)}>
-                    <ActionTitle>{title}</ActionTitle>
-                    <ActionDesc>{desc}</ActionDesc>
-                  </ActionCard>
-                ))}
-              </ActionGrid>
-            </div>
-          </Card>
-        </RightColumn>
+        <section aria-label="Start work" style={{ display: 'grid', gap: 8 }}>
+          <h2 style={{ fontSize: 13, fontWeight: 600, color: T.sub }}>Start work</h2>
+          <Routes>
+            {ROUTES.map(([icon, title, text, path]) => (
+              <RouteButton key={title} onClick={() => navigate(path)}>
+                <Icon name={icon} /><div><strong>{title}</strong><span>{text}</span></div>
+              </RouteButton>
+            ))}
+          </Routes>
+        </section>
       </Main>
     </Root>
   );
+}
+
+export default function WelcomePage(props) {
+  return <FactoryDataProvider><Content {...props} /></FactoryDataProvider>;
 }
