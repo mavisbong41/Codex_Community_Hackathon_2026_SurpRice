@@ -117,7 +117,8 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
         </PanelActions>
       </PanelHeader>
       <Viewport>
-        <FactoryScene key={sceneKey} mId={mId} showNewMachine={showNewMachine} onSelectMachine={(id) => go(id)} />
+        <FactoryScene key={sceneKey} mId={mId} showNewMachine={showNewMachine} onSelectMachine={(id) => go(id)}
+          statuses={Object.fromEntries(machines.map((m) => [m.id, machineStatus(m)]))} />
         {planner && parsed.kind === 'overall' && <QuickDeployBar visible />}
         <Overlay>
           <SourceTag source="synthetic" title="Factory telemetry is generated demo data" />

@@ -12,9 +12,6 @@ import {
 import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
 import styled from 'styled-components';
-import { MOCK_HEALTH_DATA } from '../../data/MockMachineData';
-import { getPredictiveState } from '../../data/predictiveMaintenanceData';
-import { formatRul, rulBasisLabel } from '../../services/rulUnits';
 
 const MODEL_URL = '/models/factory_line.glb';
 const LANE_SPACING = 4.6;
@@ -244,7 +241,7 @@ const MetricValue = styled.div`
   font-weight: 800;
 `;
 
-function ProductionLane({ lane, selectedId, onSelect }) {
+function ProductionLane({ lane, selectedId, onSelect, statuses }) {
   const gltf = useGLTF(MODEL_URL);
   const handleLaneClick = (event) => {
     event.stopPropagation();
@@ -317,7 +314,7 @@ function ProductionLane({ lane, selectedId, onSelect }) {
               <meshBasicMaterial transparent opacity={0.01} depthWrite={false} color="#38bdf8" />
             </mesh>
             {selected && <SelectionOutline size={machine.size} />}
-            <MachineBeacon selected={selected} warn={lane.id === 'line3' && machine.type === 'palletize'} />
+            <MachineBeacon selected={selected} status={statuses?.[id]} />
           </group>
         );
       })}
@@ -374,7 +371,10 @@ function ConveyorMotion({ z }) {
   );
 }
 
-function MachineBeacon({ selected, warn }) {
+// Beacon colour mirrors the backend machine status; grey when no status is known.
+const BEACON_COLORS = { normal: '#22c55e', warning: '#f59e0b', unrated: '#f59e0b', emergency: '#dc2626' };
+
+function MachineBeacon({ selected, status }) {
   const ref = useRef();
   useFrame(({ clock }) => {
     if (ref.current) {
@@ -386,7 +386,7 @@ function MachineBeacon({ selected, warn }) {
   return (
       <mesh ref={ref} position={[0.1, 1.05, -0.04]}>
       <sphereGeometry args={[selected ? 0.07 : 0.045, 16, 16]} />
-      <meshBasicMaterial color={warn ? '#f59e0b' : '#22c55e'} transparent opacity={selected ? 0.96 : 0.7} />
+      <meshBasicMaterial color={BEACON_COLORS[status] || '#94a3b8'} transparent opacity={selected ? 0.96 : 0.7} />
     </mesh>
   );
 }
@@ -681,36 +681,6 @@ function isPlacementValid([x, , z], footprint = MACHINE_FOOTPRINTS.conveyor, mac
   );
 }
 
-function AIPathOverlay() {
-  const dashRef = useRef();
-  useFrame(({ clock }) => {
-    if (dashRef.current) dashRef.current.material.opacity = 0.34 + Math.sin(clock.elapsedTime * 2.4) * 0.12;
-  });
-
-  const points = [
-    new THREE.Vector3(-5.2, 0.045, -LANE_SPACING - 1.15),
-    new THREE.Vector3(-2.6, 0.045, -2.8),
-    new THREE.Vector3(0.8, 0.045, 0.1),
-    new THREE.Vector3(3.7, 0.045, LANE_SPACING + 0.8),
-  ];
-  const curve = new THREE.CatmullRomCurve3(points);
-  const geometry = new THREE.TubeGeometry(curve, 72, 0.035, 8, false);
-
-  return (
-    <group>
-      <mesh ref={dashRef} geometry={geometry}>
-        <meshBasicMaterial color="#38bdf8" transparent opacity={0.42} />
-      </mesh>
-      {points.slice(1).map((point, index) => (
-        <mesh key={index} position={point} rotation={[-Math.PI / 2, 0, -0.7]}>
-          <coneGeometry args={[0.16, 0.34, 3]} />
-          <meshBasicMaterial color="#38bdf8" transparent opacity={0.76} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
 function FactoryLighting() {
   return (
     <>
@@ -732,7 +702,7 @@ function FactoryLighting() {
   );
 }
 
-function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onSelectMachine }) {
+function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onSelectMachine, statuses }) {
   const activeSelection = showNewMachine ? null : selected;
   return (
     <>
@@ -764,6 +734,7 @@ function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onS
           key={lane.id}
           lane={lane}
           selectedId={activeSelection?.id}
+          statuses={statuses}
           onSelect={(selection) => {
             setSelected(selection);
             if (selection?.id && onSelectMachine) onSelectMachine(selection.id);
@@ -771,7 +742,6 @@ function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onS
         />
       ))}
 
-      <AIPathOverlay />
       <PlacementSystem active={showNewMachine} />
       <CameraController presetKey={activePreset} focus={activeSelection} />
     </>
@@ -780,41 +750,6 @@ function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onS
 
 function getMachineLabel(type) {
   return MACHINE_LAYOUT.find((machine) => machine.type === type)?.label || 'Machine';
-}
-
-function TelemetryPanel({ selected }) {
-  if (!selected) return null;
-  const telemetry = MOCK_HEALTH_DATA[selected.id] || MOCK_HEALTH_DATA.overall;
-  const predictive = getPredictiveState(selected.id);
-  const statusWarn = telemetry.status !== 'normal' || (predictive.rulUnit === 'hours' && predictive.rulValue < 120);
-
-  return (
-    <DetailPanel>
-      <DetailEyebrow>{selected.lane.label} · Selected Asset</DetailEyebrow>
-      <DetailTitle>{selected.machine.label}</DetailTitle>
-      <DetailGrid>
-        <DetailMetric>
-          <MetricLabel>Health</MetricLabel>
-          <MetricValue $warn={statusWarn}>{telemetry.healthScore}%</MetricValue>
-        </DetailMetric>
-        <DetailMetric>
-          <MetricLabel>RUL</MetricLabel>
-          <MetricValue $warn={predictive.rulUnit === 'hours' && predictive.rulValue < 120}>{formatRul(predictive)}</MetricValue>
-        </DetailMetric>
-        <DetailMetric>
-          <MetricLabel>Temp</MetricLabel>
-          <MetricValue>{telemetry.temp}</MetricValue>
-        </DetailMetric>
-        <DetailMetric>
-          <MetricLabel>Vibration</MetricLabel>
-          <MetricValue>{telemetry.vibration || '1.0 mm/s'}</MetricValue>
-        </DetailMetric>
-      </DetailGrid>
-      <div style={{ marginTop: 11, color: '#64748b', fontSize: '.68rem', lineHeight: 1.45 }}>
-        {predictive.reason} {rulBasisLabel(predictive.rulBasis)}.
-      </div>
-    </DetailPanel>
-  );
 }
 
 function LoadingFallback() {
@@ -836,7 +771,7 @@ function LoadingFallback() {
   );
 }
 
-export default function FactoryScene({ mId = 'overall', showNewMachine = false, onSelectMachine }) {
+export default function FactoryScene({ mId = 'overall', showNewMachine = false, onSelectMachine, statuses }) {
   const [activePreset, setActivePreset] = useState('factory');
   const [selected, setSelected] = useState(null);
 
@@ -888,6 +823,7 @@ export default function FactoryScene({ mId = 'overall', showNewMachine = false, 
             setSelected={setSelected}
             showNewMachine={showNewMachine}
             onSelectMachine={onSelectMachine}
+            statuses={statuses}
           />
         </Suspense>
       </Canvas>
