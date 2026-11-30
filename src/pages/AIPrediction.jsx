@@ -817,12 +817,13 @@ export default function AIPrediction({ mId, onNewMachineSelect }) {
   return (
     <Root>
  
-      {/* LEFT: Current Status */}
+      {/* LEFT: assumed simulation baseline */}
       <LeftCol>
         <Card style={{ minHeight: '100%', boxSizing: 'border-box' }}>
           <CardTrace />
           <CardScan />
-          <SectionLabel>Current Status</SectionLabel>
+          <SectionLabel>Simulation baseline (assumed)</SectionLabel>
+          <div style={{ fontSize: 11.5, color: '#727E92', margin: '-2px 0 8px' }}>Illustrative inputs for the what-if model, not measured plant data.</div>
           {SNAP_ROWS.map(r => (
             <StatusRow key={r.key}>
               <StatusLabel>{r.label}</StatusLabel>
