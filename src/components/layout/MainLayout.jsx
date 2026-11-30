@@ -15,13 +15,13 @@ import SmartSearchBar from '../stage/SmartSearchBar';
 import TwinPanel from '../workspace/TwinPanel';
 import AssetInspector from '../workspace/AssetInspector';
 import { Icon } from '../ui/icons';
-import { Dot, IconButton, SegmentButton, Segmented } from '../ui/kit';
+import { Dot, IconButton, SegmentButton, Segmented, Tag } from '../ui/kit';
 import useAnomalyMode from '../../hooks/useAnomalyMode';
 import { AnomalyContext } from '../../context/AnomalyContext';
 import { FactoryDataProvider, useFactoryData } from '../../context/FactoryData';
 import { LINES, assetLabel, breadcrumb, lineStatus, machineStatus, parseAsset } from '../../services/assetView';
 import {
-  MODES, allowedModes, closePane, expand, loadSaved, persist, resize, resolveLayout, restore, setMode, visiblePanes,
+  MODES, allowedModes, closePane, expand, fitPanes, loadSaved, persist, resize, resolveLayout, restore, setMode, visiblePanes,
 } from '../../services/workspaceLayout';
 
 const NAV = [
@@ -197,7 +197,7 @@ const NavItem = styled(NavLink)`
   &.active { background: ${T.accentL}; color: ${T.accentInk}; font-weight: 600; }
 `;
 
-const TreeButton = styled.button.attrs({ type: 'button' })`
+const TreeButton = styled.button.attrs((p) => ({ type: 'button', 'aria-current': p.$active ? 'true' : undefined }))`
   ${navItemCss}
   height: 28px;
   font-size: 12.5px;
@@ -352,15 +352,43 @@ function Shell({ user, onLogout }) {
   const parsed = parseAsset(mId);
   const factoryRoute = route !== 'bearing';
 
-  const [collapsed, setCollapsed] = useState(() => {
+  const [narrowViewport, setNarrowViewport] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1000px)').matches);
+  const [narrowOpen, setNarrowOpen] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(max-width: 1000px)');
+    if (!mq) return undefined;
+    const onChange = (e) => { setNarrowViewport(e.matches); setNarrowOpen(false); };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const [savedCollapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('surprice.sidebar') === 'collapsed'; } catch { return false; }
   });
   const [expandedLines, setExpandedLines] = useState(() => new Set([parsed.lineId].filter(Boolean)));
   const [saved, setSaved] = useState(() => loadSaved(typeof localStorage === 'undefined' ? null : localStorage));
   const layout = useMemo(() => resolveLayout(route, saved), [route, saved]);
-  const panes = visiblePanes(layout.mode);
   const containerRef = useRef(null);
+  const [wsWidth, setWsWidth] = useState(0);
+  const panes = fitPanes(visiblePanes(layout.mode), wsWidth);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([entry]) => setWsWidth(Math.round(entry.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const alertsRef = useRef(null);
+
+  useEffect(() => {
+    if (!alertsOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setAlertsOpen(false); };
+    const onDown = (e) => { if (alertsRef.current && !alertsRef.current.contains(e.target)) setAlertsOpen(false); };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
+  }, [alertsOpen]);
   const [newMachineType, setNewMachineType] = useState(null);
 
   const { anomalyTriggered, triggerAnomaly, getMachineData } = useAnomalyMode();
@@ -373,8 +401,11 @@ function Shell({ user, onLogout }) {
   }, [route]);
 
   useEffect(() => {
-    try { localStorage.setItem('surprice.sidebar', collapsed ? 'collapsed' : 'open'); } catch { /* storage unavailable */ }
-  }, [collapsed]);
+    try { localStorage.setItem('surprice.sidebar', savedCollapsed ? 'collapsed' : 'open'); } catch { /* storage unavailable */ }
+  }, [savedCollapsed]);
+  // On narrow viewports the sidebar starts collapsed without overwriting the saved preference.
+  const collapsed = narrowViewport ? !narrowOpen : savedCollapsed;
+  const toggleSidebar = () => (narrowViewport ? setNarrowOpen((v) => !v) : setCollapsed((v) => !v));
 
   const [twinDragging, startTwinDrag] = useDivider(containerRef, useCallback((f) => update(resize(layout, 'twin', f)), [layout, update]));
   const [inspDragging, startInspDrag] = useDivider(containerRef, useCallback((f) => update(resize(layout, 'inspector', f)), [layout, update]), true);
@@ -424,7 +455,7 @@ function Shell({ user, onLogout }) {
               <Dot $color={error ? T.danger : loading ? T.offline : T.success} />
               {error ? 'Backend offline' : loading ? 'Connecting…' : `API connected · ${updatedAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
             </BackendState>
-            <div style={{ position: 'relative' }}>
+            <div style={{ position: 'relative' }} ref={alertsRef}>
               <IconButton aria-label={`Alerts (${alerts.length})`} title="Alerts from backend evidence" $active={alertsOpen}
                 aria-expanded={alertsOpen} onClick={() => setAlertsOpen((v) => !v)}><Icon name="bell" /></IconButton>
               {alerts.length > 0 && <AlertCount $danger={dangerCount > 0}>{alerts.length}</AlertCount>}
@@ -467,6 +498,7 @@ function Shell({ user, onLogout }) {
               return (
                 <div key={line.id}>
                   <TreeButton $depth={0} $active={factoryRoute && mId === line.id} aria-expanded={open}
+                    aria-label={`${line.label}, ${STATUS_CONFIG[lineStatus(machines, line.id)]?.label || 'no status'}`}
                     onClick={() => { selectAsset(line.id); if (!open) toggleLine(line.id); }}>
                     <Twisty role="presentation" onClick={(e) => { e.stopPropagation(); toggleLine(line.id); }}>
                       <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
@@ -476,7 +508,8 @@ function Shell({ user, onLogout }) {
                     <Dot $color={STATUS_CONFIG[lineStatus(machines, line.id)]?.color} title={STATUS_CONFIG[lineStatus(machines, line.id)]?.label} />
                   </TreeButton>
                   {open && members.map((m) => (
-                    <TreeButton key={m.id} $depth={2} $active={factoryRoute && mId === m.id} onClick={() => selectAsset(m.id)}>
+                    <TreeButton key={m.id} $depth={2} $active={factoryRoute && mId === m.id} onClick={() => selectAsset(m.id)}
+                      aria-label={`${m.name.replace(/^Line \d+ · /, '')}, ${STATUS_CONFIG[machineStatus(m)]?.label}`}>
                       <span className="grow">{m.name.replace(/^Line \d+ · /, '')}</span>
                       <Dot $color={STATUS_CONFIG[machineStatus(m)]?.color} title={STATUS_CONFIG[machineStatus(m)]?.label} />
                     </TreeButton>
@@ -491,7 +524,7 @@ function Shell({ user, onLogout }) {
             </NavItem>
           </SideScroll>
           <SideFooter>
-            <TreeButton onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            <TreeButton onClick={toggleSidebar} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
               <Icon name="sidebar" />{!collapsed && <span className="grow">Collapse sidebar</span>}
             </TreeButton>
           </SideFooter>
@@ -508,6 +541,7 @@ function Shell({ user, onLogout }) {
               ))}
             </Crumbs>}
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+              {panes.fitted && <Tag title="The workspace is too narrow for three panels; widen the window or collapse the sidebar">Inspector hidden (narrow)</Tag>}
               {allowedModes(route).length > 1 && <Segmented role="group" aria-label="Workspace layout">
                 {allowedModes(route).map((mode) => (
                   <SegmentButton key={mode} $active={layout.mode === mode} title={MODES[mode].label} aria-label={MODES[mode].label}

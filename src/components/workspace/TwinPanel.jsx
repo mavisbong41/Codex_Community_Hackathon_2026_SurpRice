@@ -21,6 +21,7 @@ const Wrap = styled.div`
   container-type: inline-size;
   @container (max-width: 600px) { .twin-title-text { display: none; } }
   @container (max-width: 680px) { .twin-hint { display: none; } }
+  @container (max-width: 460px) { header { flex-wrap: wrap; row-gap: 6px; } }
 `;
 
 const Viewport = styled.div`
@@ -45,6 +46,9 @@ const Overlay = styled.div`
   color: ${T.sub};
   pointer-events: none;
   max-width: calc(100% - 20px);
+  white-space: nowrap;
+  overflow: hidden;
+  > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 `;
 
 const Swatch = styled.span`

@@ -49,6 +49,17 @@ export function visiblePanes(mode) {
   return { twin: panes.includes('twin'), content: panes.includes('content'), inspector: panes.includes('inspector') };
 }
 
+// Below this workspace width a three-panel layout leaves each pane too narrow to read.
+export const MIN_THREE_PANEL_WIDTH = 1000;
+
+// Drop the inspector (not the saved preference) when the workspace is too narrow for three panes.
+export function fitPanes(panes, width) {
+  if (width && width < MIN_THREE_PANEL_WIDTH && panes.twin && panes.content && panes.inspector) {
+    return { ...panes, inspector: false, fitted: true };
+  }
+  return { ...panes, fitted: false };
+}
+
 // Expand the page to full width, remembering where to return.
 export function expand(layout, route) {
   if (layout.mode === 'focus' || !allowedModes(route).includes('focus')) return layout;

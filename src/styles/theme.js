@@ -10,7 +10,7 @@ export const T = {
   // Ink
   text: '#132033',
   sub: '#45536A',
-  muted: '#727E92',
+  muted: '#5F6B7F',
   // Lines
   border: '#DCE1E8',
   borderStrong: '#C3CBD6',
@@ -20,9 +20,9 @@ export const T = {
   accentL: '#E2F2F3',
   accentInk: '#08525A',
   // Status
-  success: '#1D8A57',
+  success: '#17784B',
   successL: '#E4F4EC',
-  warning: '#B86E05',
+  warning: '#9A5B00',
   warningL: '#FCF1DE',
   danger: '#C2323A',
   dangerL: '#FBE7E8',
@@ -46,7 +46,7 @@ export const SOURCE_COLORS = {
   synthetic: { fg: '#5A4FB8', bg: '#EEEBFA', label: 'Synthetic demo data' },
   benchmark: { fg: '#4B5A71', bg: '#E9EDF2', label: 'NASA simulated benchmark' },
   measured: { fg: '#0B6E79', bg: '#E2F2F3', label: 'Real measured lab data' },
-  live: { fg: '#1D8A57', bg: '#E4F4EC', label: 'Live sensor telemetry' },
+  live: { fg: '#17784B', bg: '#E4F4EC', label: 'Live sensor telemetry' },
   scenario: { fg: '#8A5A12', bg: '#FBF1DF', label: 'Scripted scenario' },
 };
 

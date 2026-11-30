@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  allowedModes, closePane, expand, loadSaved, persist, resize, resolveLayout, restore, setMode, STORAGE_KEY, visiblePanes,
+  allowedModes, closePane, expand, fitPanes, loadSaved, persist, resize, resolveLayout, restore, setMode, STORAGE_KEY, visiblePanes,
 } from './workspaceLayout.js';
 
 function memoryStorage(initial = {}) {
@@ -61,4 +61,13 @@ test('layout preferences persist per route and survive corrupt storage', () => {
   const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
   assert.deepEqual(loadSaved(throwing), {});
   assert.doesNotThrow(() => persist(throwing, {}, 'dashboard', resolveLayout('dashboard')));
+});
+
+test('fitPanes hides the inspector only when three panes do not fit', () => {
+  const three = visiblePanes('monitor');
+  assert.equal(fitPanes(three, 900).inspector, false);
+  assert.equal(fitPanes(three, 900).fitted, true);
+  assert.equal(fitPanes(three, 1300).inspector, true);
+  assert.equal(fitPanes(three, 0).inspector, true);
+  assert.equal(fitPanes(visiblePanes('split'), 600).fitted, false);
 });

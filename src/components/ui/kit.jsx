@@ -127,7 +127,7 @@ export const Segmented = styled.div`
   gap: 2px;
 `;
 
-export const SegmentButton = styled.button.attrs({ type: 'button' })`
+export const SegmentButton = styled.button.attrs((p) => ({ type: 'button', 'aria-pressed': p.role === 'tab' ? undefined : !!p.$active, 'aria-selected': p.role === 'tab' ? !!p.$active : undefined }))`
   height: 24px;
   padding: 0 10px;
   border: none;
@@ -223,7 +223,7 @@ export const KV = styled.dl`
   gap: 5px 12px;
   font-size: 12.5px;
   dt { color: ${T.muted}; }
-  dd { color: ${T.text}; min-width: 0; overflow-wrap: anywhere; }
+  dd { color: ${T.text}; min-width: 0; overflow-wrap: break-word; }
 `;
 
 const StateBox = styled.div`

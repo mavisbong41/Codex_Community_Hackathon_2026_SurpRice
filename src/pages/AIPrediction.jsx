@@ -823,7 +823,7 @@ export default function AIPrediction({ mId, onNewMachineSelect }) {
           <CardTrace />
           <CardScan />
           <SectionLabel>Simulation baseline (assumed)</SectionLabel>
-          <div style={{ fontSize: 11.5, color: '#727E92', margin: '-2px 0 8px' }}>Illustrative inputs for the what-if model, not measured plant data.</div>
+          <div style={{ fontSize: 11.5, color: '#5F6B7F', margin: '-2px 0 8px' }}>Illustrative inputs for the what-if model, not measured plant data.</div>
           {SNAP_ROWS.map(r => (
             <StatusRow key={r.key}>
               <StatusLabel>{r.label}</StatusLabel>

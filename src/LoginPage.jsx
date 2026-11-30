@@ -61,7 +61,11 @@ const Capabilities = styled.ul`
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border: 1px solid ${T.border};
-  @media (max-width: 1100px) { grid-template-columns: 1fr; }
+  @media (max-width: 1100px) {
+    grid-template-columns: 1fr;
+    li { border-right: none !important; border-bottom: 1px solid ${T.border} !important; }
+    li:last-child { border-bottom: none !important; }
+  }
   border-radius: 8px;
   max-width: 720px;
   li {

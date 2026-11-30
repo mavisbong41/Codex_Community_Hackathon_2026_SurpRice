@@ -76,13 +76,13 @@ function ReferenceCalibration({ machineId, onDone }) {
 
   const load = useCallback((signal) => fetchMachineHealth(machineId, { signal })
     .then(setHealth)
-    .catch((err) => { if (err.name !== 'AbortError') setHealth(null); }), [machineId]);
+    .catch((err) => { if (err.name !== 'AbortError') setHealth({ unavailable: true }); }), [machineId]);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchMachineHealth(machineId, { signal: controller.signal })
       .then(setHealth)
-      .catch((err) => { if (err.name !== 'AbortError') setHealth(null); });
+      .catch((err) => { if (err.name !== 'AbortError') setHealth({ unavailable: true }); });
     return () => controller.abort();
   }, [machineId]);
 
@@ -103,7 +103,9 @@ function ReferenceCalibration({ machineId, onDone }) {
   return (
     <Block aria-label="Healthy reference">
       <SectionLabel>Healthy reference</SectionLabel>
-      {ref ? <Muted>Calibrated from {ref.from?.slice(0, 16).replace('T', ' ')} to {ref.to?.slice(0, 16).replace('T', ' ')} UTC
+      {health === null ? <Muted>Loading reference status…</Muted>
+        : health.unavailable ? <Muted>Reference status unavailable: the backend could not be reached.</Muted>
+        : ref ? <Muted>Calibrated from {ref.from?.slice(0, 16).replace('T', ' ')} to {ref.to?.slice(0, 16).replace('T', ' ')} UTC
         ({ref.source === 'demo_seed_known_healthy' ? 'demo seed, healthy by construction' : 'operator-confirmed period'}).</Muted>
         : <Muted>No healthy reference: degradation without a change in the window is reported as unverified.</Muted>}
       <form onSubmit={submit} style={{ display: 'grid', gap: 6 }}>
