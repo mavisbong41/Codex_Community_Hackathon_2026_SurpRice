@@ -6,10 +6,13 @@ import hashlib
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from .firebase_db import init_firebase
 from .implementation import implementation_readiness
+from . import ml
+from .ml import ModelUnavailable
 from . import bearing, bearing_repository
 from .repository import (
     calibrate_machine_reference,
@@ -42,6 +45,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(ModelUnavailable)
+def model_unavailable(_request: Request, exc: ModelUnavailable) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+def _require_model() -> None:
+    """Refuse writes that need a prediction before anything is stored, so no half-applied change remains."""
+    if ml.load_artifact() is None:
+        raise ModelUnavailable("RUL model artifact is not installed; this action needs a model prediction.")
 
 
 class TelemetryIn(BaseModel):
@@ -130,6 +144,7 @@ def machine(machine_id: str) -> dict[str, Any]:
 @app.post("/api/machines/{machine_id}/healthy-reference")
 def healthy_reference(machine_id: str, payload: ReferenceIn) -> dict[str, Any]:
     """Calibrate the machine's healthy reference from a period an operator confirms was healthy."""
+    _require_model()
     try:
         reference = calibrate_machine_reference(machine_id, payload.start, payload.end)
     except KeyError:
@@ -161,6 +176,7 @@ def telemetry(machine_id: str, minutes: int = 60) -> list[dict[str, Any]]:
 def create_telemetry(machine_id: str, payload: TelemetryIn) -> dict[str, Any]:
     if not get_machine(machine_id):
         raise HTTPException(status_code=404, detail="Machine not found")
+    _require_model()
     inserted = insert_telemetry(machine_id, payload.model_dump())
     prediction = compute_prediction(machine_id)
     return {"telemetry": inserted, "prediction": prediction}

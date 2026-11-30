@@ -203,6 +203,17 @@ class MaintenanceWorkflowTests(unittest.TestCase):
         second = main.maintenance_schedule("line1-conveyor", main.MaintenanceIn(scheduledFor="2026-12-10"))
         self.assertEqual(second["status"], "planned")
 
+    def test_missing_model_refuses_prediction_instead_of_inventing_one(self):
+        from backend.app import ml
+        self.database.collection("machines/line1-conveyor/predictions").rows.clear()
+        with patch.object(ml, "load_artifact", return_value=None):
+            with self.assertRaises(ml.ModelUnavailable):
+                repository.compute_prediction("line1-conveyor")
+            with self.assertRaises(ml.ModelUnavailable):
+                main.create_telemetry("line1-conveyor", main.TelemetryIn(temp=40, vibration=0.5))
+        self.assertEqual(len(self.database.collection("machines/line1-conveyor/telemetry").rows), 1)
+        self.assertEqual(self.database.collection("machines/line1-conveyor/predictions").rows, {})
+
     def test_text_fields_have_length_limits(self):
         from pydantic import ValidationError
         with self.assertRaises(ValidationError):

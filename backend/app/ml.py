@@ -146,9 +146,21 @@ def feature_vector(features: dict) -> np.ndarray:
     return np.array([[float(features[name]) for name in FEATURE_NAMES]], dtype=float)
 
 
+class ModelUnavailable(RuntimeError):
+    """No usable RUL model artifact is installed; predictions are refused rather than invented."""
+
+
+_ARTIFACT_CACHE: dict = {"key": None, "artifact": None}
+
+
 def load_artifact() -> dict | None:
+    """Load the dashboard RUL model once per file version (cached on path, size and mtime)."""
     if not MODEL_PATH.exists():
         return None
+    stat = MODEL_PATH.stat()
+    key = (str(MODEL_PATH), stat.st_size, stat.st_mtime_ns)
+    if _ARTIFACT_CACHE["key"] == key:
+        return _ARTIFACT_CACHE["artifact"]
     try:
         import joblib
 
@@ -165,6 +177,7 @@ def load_artifact() -> dict | None:
         MODEL_READINESS["rulUnit"] = unit
         MODEL_READINESS["rulBasis"] = basis
         MODEL_READINESS["dataset"] = artifact.get("dataset", MODEL_READINESS["dataset"])
+        _ARTIFACT_CACHE.update(key=key, artifact=artifact)
         return artifact
     except (OSError, ImportError):
         return None
@@ -183,29 +196,10 @@ def model_status() -> dict:
     artifact = load_artifact()
     return {
         "ready": artifact is not None,
-        "path": str(MODEL_PATH),
+        "artifact": MODEL_PATH.name,
         "modelVersion": artifact.get("version", MODEL_VERSION) if artifact else MODEL_VERSION,
         "readiness": MODEL_READINESS,
     }
-
-
-def _fallback_rul(machine_type: str, features: dict) -> float:
-    vibration_risk = min(100, max(0, (features["avg_vibration"] - 0.55) * 28))
-    thermal_risk = min(100, max(0, (features["avg_temp"] - 42) * 3.4))
-    load_risk = min(100, max(0, features["load_variance"] * 0.45))
-    energy_risk = min(100, max(0, features["energy_delta"] * 4.0))
-    anomaly_risk = min(100, features["recent_anomalies"] * 16)
-    slope_risk = min(100, max(0, features["vibration_slope"] * 260 + features["temp_slope"] * 24))
-    total_risk = (
-        vibration_risk * 0.28
-        + thermal_risk * 0.24
-        + load_risk * 0.15
-        + energy_risk * 0.12
-        + anomaly_risk * 0.13
-        + slope_risk * 0.08
-    )
-    base_rul = profiles.profile(machine_type)["baseRulHours"]
-    return max(12, base_rul - total_risk * 2.2)
 
 
 def _explain(artifact: dict | None, features: dict) -> list[dict]:
@@ -243,15 +237,14 @@ def predict(machine: dict, rows: list[dict], history: list[dict] | None = None,
     features = build_features(rows, machine_type)
     artifact = load_artifact()
 
-    if artifact:
-        model = artifact["model"]
-        raw_rul = float(model.predict(feature_vector(features))[0])
-        model_version = artifact.get("version", MODEL_VERSION)
-        rul_unit, rul_basis = artifact_unit(artifact)
-    else:
-        raw_rul = _fallback_rul(machine_type, features)
-        model_version = f"{MODEL_VERSION}-fallback"
-        rul_unit, rul_basis = "hours", "heuristic_demo"
+    if not artifact:
+        raise ModelUnavailable(
+            f"RUL model artifact {MODEL_PATH.name} is not installed; no prediction is produced. "
+            "Deploy the trained artifact or run 'npm run model:train:synthetic'.")
+    model = artifact["model"]
+    raw_rul = float(model.predict(feature_vector(features))[0])
+    model_version = artifact.get("version", MODEL_VERSION)
+    rul_unit, rul_basis = artifact_unit(artifact)
 
     rul_value = max(0, round(raw_rul))
     profiles.profile(machine_type)  # Unregistered machine types fail closed before any scoring.
