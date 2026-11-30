@@ -10,7 +10,6 @@ import AIModuleSwitcher from '../../pages/AIModuleSwitcher';
 import Maintenance from '../../pages/Maintenance';
 import AIAdvisor from '../../pages/AIAdvisor';
 import BearingMonitor from '../../pages/BearingMonitor';
-import AnomalyModal from '../stage/AnomalyModal';
 import SmartSearchBar from '../stage/SmartSearchBar';
 import TwinPanel from '../workspace/TwinPanel';
 import AssetInspector from '../workspace/AssetInspector';
@@ -18,10 +17,8 @@ import { Icon } from '../ui/icons';
 import RoleTag from '../ui/RoleTag';
 import { useSession } from '../../context/Session';
 import { Dot, IconButton, SegmentButton, Segmented, Tag } from '../ui/kit';
-import useAnomalyMode from '../../hooks/useAnomalyMode';
-import { AnomalyContext } from '../../context/AnomalyContext';
 import { FactoryDataProvider, useFactoryData } from '../../context/FactoryData';
-import { LINES, assetLabel, breadcrumb, lineStatus, machineStatus, parseAsset } from '../../services/assetView';
+import { LINES, breadcrumb, lineStatus, machineStatus, parseAsset } from '../../services/assetView';
 import {
   MODES, allowedModes, closePane, expand, fitPanes, loadSaved, persist, resize, resolveLayout, restore, setMode, visiblePanes,
 } from '../../services/workspaceLayout';
@@ -298,30 +295,6 @@ const Divider = styled.div`
   &:focus-visible { outline: none; }
 `;
 
-const DrillChip = styled.button.attrs({ type: 'button' })`
-  border: 1px dashed ${T.warning};
-  background: ${T.warningL};
-  color: ${T.warning};
-  font-size: 11.5px;
-  font-weight: 600;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: 5px;
-  cursor: pointer;
-`;
-
-const HiddenDrillTrigger = styled.button.attrs({ type: 'button' })`
-  position: fixed;
-  bottom: 6px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
-  opacity: 0.08;
-  background: transparent;
-  border: none;
-  z-index: 60;
-`;
-
 function useDivider(containerRef, onFraction, fromRight = false) {
   const [active, setActive] = useState(false);
   const start = useCallback((event) => {
@@ -394,10 +367,6 @@ function Shell() {
   }, [alertsOpen]);
   const [newMachineType, setNewMachineType] = useState(null);
 
-  const { anomalyTriggered, triggerAnomaly, getMachineData } = useAnomalyMode();
-  const [showDrill, setShowDrill] = useState(false);
-  const [modalFilter, setModalFilter] = useState('overall');
-  const [historicalAlerts, setHistoricalAlerts] = useState([]);
 
   const update = useCallback((next) => {
     setSaved((prev) => persist(typeof localStorage === 'undefined' ? null : localStorage, prev, route, next));
@@ -426,7 +395,6 @@ function Shell() {
     return next;
   });
 
-  const anomalyValue = useMemo(() => ({ getMachineData }), [getMachineData]);
   const dangerCount = alerts.filter((a) => a.severity === 'danger').length;
   const showContent = panes.content;
   const twinBasis = panes.content ? `${Math.round(layout.twin * 1000) / 10}%` : null;
@@ -443,7 +411,7 @@ function Shell() {
   );
 
   return (
-    <AnomalyContext.Provider value={anomalyValue}>
+    <>
       <Frame $collapsed={collapsed}>
         <TopBar>
           <Brand>
@@ -453,7 +421,6 @@ function Shell() {
           </Brand>
           <SearchSlot><SmartSearchBar mId={mId} currentTab={route === 'bearing' ? 'dashboard' : route} navigate={navigate} /></SearchSlot>
           <TopRight>
-            {anomalyTriggered && <DrillChip onClick={() => setShowDrill(true)} title="A simulated anomaly drill is running">Simulated drill active</DrillChip>}
             <BackendState title={updatedAt ? `Last refreshed ${updatedAt.toLocaleTimeString()}` : ''}>
               <Dot $color={error ? T.danger : loading ? T.offline : T.success} />
               {error ? 'Backend offline' : loading ? 'Connecting…' : `API connected · ${updatedAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
@@ -594,15 +561,7 @@ function Shell() {
           </Workspace>
         </Main>
       </Frame>
-
-      <AnomalyModal isOpen={showDrill} onClose={() => setShowDrill(false)} filter={modalFilter} onFilterChange={setModalFilter}
-        onViewDetails={(id) => navigate(`/${id}/dashboard`)} historicalAlerts={historicalAlerts}
-        onResolveAlert={(machineId, action) => setHistoricalAlerts((prev) => [{
-          id: Date.now(), machine: assetLabel(machineId, machines),
-          issue: action === 'maintenance' ? 'Maintenance contacted (drill)' : 'Emergency stop (drill)', time: 'just now',
-        }, ...prev])} />
-      <HiddenDrillTrigger onClick={() => { triggerAnomaly(); setShowDrill(true); }} title="Start simulated anomaly drill" aria-label="Start simulated anomaly drill" />
-    </AnomalyContext.Provider>
+    </>
   );
 }
 

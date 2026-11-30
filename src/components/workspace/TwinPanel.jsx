@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import FactoryScene from '../digitalTwin/FactoryScene';
-import QuickDeployBar from '../stage/QuickDeployBar';
 import AssetBriefing from './AssetBriefing';
 import { Icon } from '../ui/icons';
 import { IconButton, PanelActions, PanelHeader, PanelTitle, SegmentButton, Segmented, SourceTag, StatusTag } from '../ui/kit';
@@ -73,7 +72,6 @@ const Hint = styled.div`
 export default function TwinPanel({ mId, machines, currentTab, navigate, onMaximize, onClose, maximized, showNewMachine }) {
   const parsed = parseAsset(mId);
   const [sceneKey, setSceneKey] = useState(0);
-  const [planner, setPlanner] = useState(false);
   const [assistant, setAssistant] = useState(false);
   const [briefing, setBriefing] = useState({ data: null, error: '' });
   const tab = currentTab === 'bearing' ? 'dashboard' : currentTab;
@@ -107,8 +105,6 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
             onClick={() => setSceneKey((k) => k + 1)}><Icon name="target" /></IconButton>
           <IconButton title="Reset view to factory" aria-label="Reset view to factory" onClick={() => { go('overall'); setSceneKey((k) => k + 1); }}>
             <Icon name="reset" /></IconButton>
-          <IconButton title="Layout planner (simulation)" aria-label="Layout planner (simulation)" $active={planner}
-            onClick={() => setPlanner((v) => !v)} disabled={parsed.kind !== 'overall'}><Icon name="layers" /></IconButton>
           <IconButton title="Briefing (rule-based, from backend data)" aria-label="Asset briefing" $active={assistant}
             onClick={() => setAssistant((v) => !v)}><Icon name="chat" /></IconButton>
           <IconButton title={maximized ? 'Restore panels' : 'Maximise twin'} aria-label={maximized ? 'Restore panels' : 'Maximise twin'}
@@ -119,7 +115,6 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
       <Viewport>
         <FactoryScene key={sceneKey} mId={mId} showNewMachine={showNewMachine} onSelectMachine={(id) => go(id)}
           statuses={Object.fromEntries(machines.map((m) => [m.id, machineStatus(m)]))} />
-        {planner && parsed.kind === 'overall' && <QuickDeployBar visible />}
         <Overlay>
           <SourceTag source="synthetic" title="Factory telemetry is generated demo data" />
           <span style={{ color: T.text, fontWeight: 600 }}>{assetLabel(mId, machines)}</span>
