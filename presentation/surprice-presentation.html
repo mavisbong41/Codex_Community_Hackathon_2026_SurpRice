@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SurpRice — Pitch</title>
+  <style>
+    /* 3-minute pitch · 7 slides · one idea per slide.
+       Ink ground, rice-gold accent, leaf-green for "healthy", coral for "broken". */
+    :root{--gold:#e5b61d;--gold-2:#b98d00;--green:#8bad05;--ink:#0f120d;--ink-2:#1b1f18;--line:#ffffff1f;--mute:#9a9d95;--paper:#f5f3ea;--red:#ff6b55;--font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#090a08;color:#fff;font-family:var(--font)}body{display:grid;place-items:center}button{font:inherit}
+    .deck{position:relative;width:min(100vw,177.78vh);height:min(100vh,56.25vw);background:var(--ink);overflow:hidden;container-type:size}
+    .slide{position:absolute;inset:0;padding:7cqh 7cqw;display:grid;opacity:0;transform:translateX(2cqw);pointer-events:none;transition:opacity .5s,transform .5s}
+    .slide.active{opacity:1;transform:none;pointer-events:auto}
+    .slide.paper{background:var(--paper);color:var(--ink)}.slide.gold{background:var(--gold);color:var(--ink)}
+    h1,h2,p{margin:0}
+    h1{font-size:8.2cqw;line-height:.9;letter-spacing:-.065em;font-weight:800}
+    h2{font-size:4.6cqw;line-height:.98;letter-spacing:-.05em;font-weight:800}
+    .sub{font-size:1.75cqw;line-height:1.35;color:#c9cbc4;margin-top:2.4cqh;max-width:38cqw}.paper .sub,.gold .sub{color:#0f120dcc}
+    .tag{display:inline-block;font-size:1cqw;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:2.6cqh}.paper .tag{color:var(--gold-2)}.gold .tag{color:#0f120d99}
+    .hi{color:var(--gold)}.paper .hi{color:var(--gold-2)}.ok{color:var(--green)}.bad{color:var(--red)}
+    .split{display:grid;grid-template-columns:40% 1fr;gap:5cqw;align-items:center;height:100%}
+    .tiny{position:absolute;left:7cqw;bottom:4.5cqh;font-size:.85cqw;color:var(--mute)}.paper .tiny{color:#0f120d80}
+    .num{position:absolute;top:4.5cqh;right:7cqw;font-size:.9cqw;color:var(--mute);font-variant-numeric:tabular-nums}.paper .num,.gold .num{color:#0f120d70}
+    svg{display:block;width:100%;height:auto;overflow:visible}
+    svg text{font-family:var(--font)}
+
+    /* 1 title */
+    .brand{display:flex;align-items:center;gap:1.6cqw}.brand img{width:7cqw}.brand h1{font-size:7cqw}
+    .tagline{font-size:3cqw;white-space:nowrap;font-weight:800;letter-spacing:-.045em;line-height:1.05;margin-top:4cqh}
+    .pulse{stroke-dasharray:1400;stroke-dashoffset:1400}.active .pulse{animation:draw 2.4s ease-out .3s forwards}
+    @keyframes draw{to{stroke-dashoffset:0}}
+    .ping{transform-origin:center;transform-box:fill-box}.active .ping{animation:ping 1.8s ease-out 2.2s infinite}
+    @keyframes ping{0%{opacity:.9;transform:scale(.6)}100%{opacity:0;transform:scale(2.4)}}
+
+    /* 2 grains */
+    .grains{display:grid;grid-template-columns:repeat(20,1fr);gap:1.4cqw .7cqw;width:38cqw;justify-self:end}
+    .grains i{display:block;aspect-ratio:1/2.1;border-radius:50%;background:#ffffff1a;transform:rotate(28deg);transition:background .4s}
+    .grains i.on{background:var(--gold);box-shadow:0 0 1.4cqw #e5b61d88}
+    .big{font-size:13cqw;line-height:.85;letter-spacing:-.07em;font-weight:850;color:var(--gold)}
+
+    /* 4 steps */
+    .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:1.6cqw;margin-top:6cqh}
+    .step{background:var(--ink-2);border:1px solid var(--line);border-radius:1.4cqw;padding:2.4cqw 2cqw;display:grid;gap:1.6cqh;align-content:start;opacity:0;transform:translateY(2cqh);transition:.5s}
+    .active .step{opacity:1;transform:none}.active .step:nth-child(2){transition-delay:.15s}.active .step:nth-child(3){transition-delay:.3s}.active .step:nth-child(4){transition-delay:.45s}
+    .step.ai{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}.step.human{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
+    .step svg{width:4.6cqw;height:4.6cqw}
+    .step b{font-size:1.9cqw;letter-spacing:-.03em}.step span{font-size:1.2cqw;color:var(--mute);line-height:1.35}
+    .who{font-size:.85cqw;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}.ai .who{color:var(--gold)}.human .who{color:var(--green)}
+    .rule{margin-top:5cqh;font-size:2.2cqw;font-weight:750;letter-spacing:-.03em}
+
+    /* 5 prototype */
+    .browser{border-radius:1.2cqw;overflow:hidden;background:#fff;box-shadow:0 3cqw 6cqw #0006}
+    .browser .bar{display:flex;align-items:center;gap:.5cqw;padding:.8cqw 1cqw;background:#e9e8e1}
+    .browser .bar i{width:.8cqw;height:.8cqw;border-radius:50%;background:#c9c7bd}.browser .bar span{margin-left:1cqw;font-size:.9cqw;color:#55574f;background:#fff;border-radius:99px;padding:.25cqw 1cqw}
+    .browser img{display:block;width:100%}
+    .journey{display:grid;gap:1.6cqh;margin-top:4cqh}
+    .journey div{display:grid;grid-template-columns:3cqw 1fr;align-items:center;font-size:1.6cqw;font-weight:700;letter-spacing:-.02em}
+    .journey em{font-style:normal;width:2.2cqw;height:2.2cqw;border-radius:50%;display:grid;place-items:center;font-size:1cqw;background:var(--ink);color:var(--gold)}
+
+    /* 6 evidence */
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:3cqw;margin-top:7cqh}
+    .stat{border-top:.3cqw solid var(--gold);padding-top:2.4cqh}.stat.g{border-color:var(--green)}
+    .stat strong{display:block;white-space:nowrap;font-size:7.6cqw;line-height:.9;letter-spacing:-.07em;font-variant-numeric:tabular-nums}
+    .stat strong small{font-size:3cqw;color:var(--mute);letter-spacing:-.04em}
+    .stat span{display:block;font-size:1.55cqw;line-height:1.3;color:#c9cbc4;margin-top:2cqh;max-width:22cqw}
+    .honest{margin-top:6cqh;font-size:1.3cqw;color:var(--mute)}
+
+    /* 7 close */
+    .next{display:flex;gap:1.4cqw;margin-top:6cqh;flex-wrap:wrap}
+    .next span{font-size:1.4cqw;font-weight:750;padding:1.2cqh 1.6cqw;border-radius:99px;border:2px solid #0f120d}
+    .next span:first-child{background:var(--ink);color:var(--gold);border-color:var(--ink)}
+
+    /* chrome */
+    .progress{position:absolute;left:0;top:0;height:.5cqh;background:var(--gold);transition:width .4s;z-index:6}
+    .controls{position:absolute;right:7cqw;bottom:3.5cqh;display:flex;gap:.5cqw;z-index:5;opacity:.25;transition:opacity .25s}.controls:hover{opacity:1}
+    .controls button{width:2.6cqw;height:2.6cqw;min-width:30px;min-height:30px;border-radius:50%;border:1px solid #fff4;background:#0f120dcc;color:#fff;cursor:pointer}
+    .notes{display:none}
+    .noteview{position:absolute;left:0;right:0;bottom:0;max-height:34%;overflow:auto;background:#000e;color:#eee;font-size:1.35cqw;line-height:1.5;padding:2cqh 7cqw 3cqh;z-index:7;display:none;border-top:2px solid var(--gold)}
+    .noteview.show{display:block}.noteview b{color:var(--gold);font-size:.9cqw;letter-spacing:.12em;text-transform:uppercase;display:block;margin-bottom:.6cqh}
+    @media (prefers-reduced-motion:reduce){.slide,.step{transition:none}.pulse{stroke-dashoffset:0}.active .pulse,.active .ping{animation:none}}
+  </style>
+</head>
+<body>
+<main class="deck">
+  <div class="progress" id="progress"></div>
+
+  <!-- 1 · HOOK -->
+  <section class="slide active" data-title="Opening">
+    <div class="split" style="grid-template-columns:46% 1fr;gap:4cqw">
+      <div>
+        <div class="brand"><img src="assets/logo.svg" alt="" /><h1>SurpRice</h1></div>
+        <p class="tagline">Hear the mill before it <span class="hi">stops.</span></p>
+        <p class="sub">AI predictive maintenance for SME rice mills.</p>
+      </div>
+      <svg viewBox="0 0 640 420" aria-label="A rice mill line with a listening signal passing over it">
+        <line x1="0" y1="340" x2="640" y2="340" stroke="#ffffff30" stroke-width="2"/>
+        <path d="M50 150 L140 150 L120 190 L70 190 Z" fill="#2a3024"/>
+        <rect x="50" y="190" width="90" height="150" rx="10" fill="#262b21" stroke="#ffffff22"/>
+        <circle cx="80" cy="250" r="16" fill="none" stroke="#e5b61d" stroke-width="4"/><circle cx="112" cy="250" r="16" fill="none" stroke="#e5b61d" stroke-width="4"/>
+        <rect x="190" y="170" width="120" height="170" rx="60" fill="#262b21" stroke="#ffffff22"/>
+        <rect x="226" y="212" width="48" height="86" rx="24" fill="none" stroke="#ffffff30" stroke-width="3"/>
+        <rect x="340" y="296" width="150" height="14" rx="7" fill="#2f3529"/>
+        <circle cx="355" cy="318" r="9" fill="#3a4033"/><circle cx="415" cy="318" r="9" fill="#3a4033"/><circle cx="475" cy="318" r="9" fill="#3a4033"/>
+        <rect x="370" y="260" width="36" height="36" rx="8" fill="#e5b61d"/><rect x="430" y="260" width="36" height="36" rx="8" fill="#c99a08"/>
+        <rect x="560" y="180" width="18" height="160" rx="6" fill="#262b21" stroke="#ffffff22"/>
+        <path d="M569 190 L520 220 L520 250" fill="none" stroke="#ffffff40" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="508" y="304" width="34" height="34" rx="6" fill="#e5b61d"/><rect x="546" y="304" width="34" height="34" rx="6" fill="#c99a08"/><rect x="584" y="304" width="34" height="34" rx="6" fill="#e5b61d"/>
+        <text x="95" y="372" font-size="15" fill="#9a9d95" text-anchor="middle">Paddy husker</text>
+        <text x="250" y="372" font-size="15" fill="#9a9d95" text-anchor="middle">Milling unit</text>
+        <text x="415" y="372" font-size="15" fill="#9a9d95" text-anchor="middle">Conveyor</text>
+        <text x="563" y="372" font-size="15" fill="#9a9d95" text-anchor="middle">Palletizer</text>
+        <path class="pulse" d="M0 110 L50 110 L70 110 L86 96 L98 124 L110 110 L190 110 L220 110 L234 92 L242 128 L250 70 L260 150 L272 110 L360 110 L640 110" fill="none" stroke="#e5b61d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="252" cy="110" r="10" fill="#e5b61d"/><circle class="ping" cx="252" cy="110" r="10" fill="none" stroke="#e5b61d" stroke-width="3"/>
+      </svg>
+    </div>
+    <div class="num"></div>
+    <div class="notes">Hi, we are SurpRice. Every plate of local rice in Malaysia passes through a rice mill: the paddy husker, the milling unit, the conveyor and the palletizer. When one of them breaks during harvest, the whole line stops. SurpRice is AI predictive maintenance that watches these machines and warns SME millers before a breakdown, not after.</div>
+  </section>
+
+  <!-- 2 · LOCAL NEED -->
+  <section class="slide" data-title="Local need">
+    <div class="split" style="grid-template-columns:1fr 1fr">
+      <div>
+        <div class="tag">The local need</div>
+        <div class="big">RM2.20</div>
+        <p class="sub" style="font-size:2.1cqw;max-width:36cqw;color:#fff">is all a rice miller keeps from every RM100 of rice.</p>
+        <p class="sub">Local rice price is capped, so a breakdown at harvest comes straight out of that margin.</p>
+      </div>
+      <div class="grains" id="grains" aria-label="100 rice grains, 2 highlighted"></div>
+    </div>
+    <div class="tiny">MyCC, Paddy and Rice Industry in Malaysia, 2024</div>
+    <div class="num"></div>
+    <div class="notes">Here is why this matters in Malaysia. We import almost half our rice, and the local half goes through about 150 licensed mills. According to the Competition Commission, a miller keeps about RM2.20 from every RM100 of rice, and the price is capped. So when a husker or polisher breaks in the middle of harvest, wet paddy queues up and that small margin disappears.</div>
+  </section>
+
+  <!-- 3 · PROBLEM -->
+  <section class="slide paper" data-title="Problem">
+    <div style="align-self:center">
+      <div class="tag">The problem</div>
+      <h2 style="max-width:22ch">Machines warn before they break. <span class="hi">No one is listening.</span></h2>
+      <svg viewBox="0 0 1000 300" style="margin-top:5cqh" aria-label="Vibration stays flat, drifts upward, then the machine fails">
+        <rect x="430" y="20" width="390" height="230" rx="10" fill="#e5b61d22"/>
+        <line x1="0" y1="250" x2="1000" y2="250" stroke="#0f120d33" stroke-width="2"/>
+        <path d="M0 200 L40 196 L80 203 L120 198 L160 202 L200 197 L240 203 L280 199 L320 202 L360 197 L400 201 L430 199 C520 190 600 165 680 125 C740 95 790 60 820 30 L835 250" fill="none" stroke="#0f120d" stroke-width="5" stroke-linejoin="round"/>
+        <line x1="430" y1="20" x2="430" y2="250" stroke="#b98d00" stroke-width="3" stroke-dasharray="6 6"/>
+        <circle cx="430" cy="199" r="11" fill="#e5b61d" stroke="#0f120d" stroke-width="3"/>
+        <text x="446" y="56" font-size="26" font-weight="800" fill="#8a6a00">SurpRice warns here</text>
+        <text x="446" y="88" font-size="20" fill="#0f120d99">drift begins · time to plan</text>
+        <circle cx="835" cy="250" r="14" fill="#ff6b55"/>
+        <text x="860" y="230" font-size="26" font-weight="800" fill="#d4412c">Most mills</text>
+        <text x="860" y="262" font-size="26" font-weight="800" fill="#d4412c">find out here</text>
+        <text x="0" y="290" font-size="18" fill="#0f120d80">vibration over time</text>
+      </svg>
+    </div>
+    <div class="num"></div>
+    <div class="notes">Machines rarely fail without warning. A worn bearing vibrates more and runs hotter long before it seizes. But most small mills have no sensors and no reliability engineer, so they only find out at the red dot, when the line has already stopped. We want to move that moment to the yellow line.</div>
+  </section>
+
+  <!-- 4 · SOLUTION + AI -->
+  <section class="slide" data-title="Solution and AI">
+    <div style="align-self:center">
+      <div class="tag">Our solution</div>
+      <h2>SurpRice <span class="hi">listens.</span></h2>
+      <div class="steps">
+        <div class="step"><span class="who">Sensors</span>
+          <svg viewBox="0 0 48 48"><rect x="12" y="8" width="24" height="32" rx="6" fill="none" stroke="#fff" stroke-width="3"/><circle cx="24" cy="24" r="5" fill="#e5b61d"/></svg>
+          <b>Sense</b><span>Vibration, temperature, load and energy, every minute</span></div>
+        <div class="step ai"><span class="who">AI</span>
+          <svg viewBox="0 0 48 48"><path d="M2 32 L14 32 L20 30 L26 22 L32 14 L46 6" fill="none" stroke="#e5b61d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><line x1="20" y1="4" x2="20" y2="44" stroke="#fff" stroke-width="2" stroke-dasharray="3 3"/></svg>
+          <b>Detect</b><span>Spots the moment a machine starts to drift</span></div>
+        <div class="step ai"><span class="who">AI</span>
+          <svg viewBox="0 0 48 48"><circle cx="24" cy="26" r="16" fill="none" stroke="#fff" stroke-width="3"/><path d="M24 26 L24 16 M24 26 L31 30" stroke="#e5b61d" stroke-width="3" stroke-linecap="round"/><rect x="20" y="4" width="8" height="4" rx="2" fill="#fff"/></svg>
+          <b>Predict</b><span>Estimates how long it has left</span></div>
+        <div class="step human"><span class="who">Operator</span>
+          <svg viewBox="0 0 48 48"><rect x="6" y="10" width="36" height="32" rx="5" fill="none" stroke="#fff" stroke-width="3"/><line x1="6" y1="19" x2="42" y2="19" stroke="#fff" stroke-width="3"/><path d="M16 30 L22 36 L33 25" fill="none" stroke="#8bad05" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <b>Decide</b><span>Picks the repair date that suits the mill</span></div>
+      </div>
+      <p class="rule">AI raises the flag. <span class="ok">People make the call.</span></p>
+    </div>
+    <div class="num"></div>
+    <div class="notes">SurpRice works in four steps. Each machine sends vibration, temperature, load and energy readings every minute. The first AI layer detects the exact moment a machine leaves its healthy baseline, while ignoring one-off spikes. The second estimates remaining useful life. Then the operator, not the AI, chooses the repair date. The AI never calls a machine healthy without proof, and never books a repair by itself.</div>
+  </section>
+
+  <!-- 5 · PROTOTYPE -->
+  <section class="slide paper" data-title="Prototype">
+    <div class="split" style="grid-template-columns:1.55fr 1fr">
+      <div class="browser"><div class="bar"><i></i><i></i><i></i><span>surprice-tau.vercel.app</span></div><img src="assets/monitoring.jpg" alt="SurpRice workspace: 3D mill line, live telemetry and machine inspector" /></div>
+      <div>
+        <div class="tag">Prototype</div>
+        <h2 style="font-size:4cqw">Live and working <span class="hi">today.</span></h2>
+        <div class="journey">
+          <div><em>1</em>Machine turns red</div>
+          <div><em>2</em>See why, and since when</div>
+          <div><em>3</em>Schedule the repair</div>
+          <div><em>4</em>Close it with a note</div>
+        </div>
+      </div>
+    </div>
+    <div class="num"></div>
+    <div class="notes">This is the live prototype. The operator sees the mill line in 3D. When a machine turns red, they see why, and since when. They schedule the repair, and close it with a note, so every action is recorded. It is deployed online with four user roles, and backed by about 190 automated tests.</div>
+  </section>
+
+  <!-- 6 · EVIDENCE -->
+  <section class="slide" data-title="Evidence">
+    <div style="align-self:center">
+      <div class="tag">Does it work?</div>
+      <h2>Tested before we <span class="hi">pitched.</span></h2>
+      <div class="stats">
+        <div class="stat g"><strong>0</strong><span>false alarms across 1,400 test runs</span></div>
+        <div class="stat"><strong>93<small>%</small></strong><span>of real lab bearings flagged before they failed</span></div>
+        <div class="stat"><strong>10–16<small> min</small></strong><span>median time to spot a machine starting to drift</span></div>
+      </div>
+      <p class="honest">Tested on simulated mill data and public lab bearing data. Not yet on a working mill.</p>
+    </div>
+    <div class="num"></div>
+    <div class="notes">Does it work? On held-out test runs the detector raised zero false alarms, and it catches drift in ten to sixteen minutes. On real bearings from a public laboratory run-to-failure dataset, it warned before failure on 93 percent of them. To be honest about the limit: this is simulated mill data and lab data. It has not yet run on a working mill.</div>
+  </section>
+
+  <!-- 7 · NEXT + CLOSE -->
+  <section class="slide gold" data-title="Next step">
+    <div style="align-self:center">
+      <div class="tag">Next step</div>
+      <h1 style="font-size:7.4cqw;max-width:13ch">SurpRice.<br/>Hear the mill before it stops.</h1>
+      <div class="next"><span>Next: pilot with a real rice mill</span><span>Fit sensors</span><span>Calibrate with operators</span><span>Measure downtime saved</span></div>
+    </div>
+    <div class="num"></div>
+    <div class="notes">Our next step is a pilot with a real rice mill: fit sensors on the machines, calibrate with the operators, and measure how much downtime we save. SurpRice: hear the mill before it stops. Thank you.</div>
+  </section>
+
+  <div class="noteview" id="noteview"></div>
+  <div class="controls"><button id="prev" aria-label="Previous slide">‹</button><button id="fullscreen" aria-label="Full screen">⛶</button><button id="next" aria-label="Next slide">›</button></div>
+</main>
+<script>
+{
+  const g=document.getElementById('grains');g.innerHTML=Array.from({length:100},(_,i)=>`<i class="${i>=98?'on':''}"></i>`).join('');
+  const slides=[...document.querySelectorAll('.slide')],progress=document.getElementById('progress'),deck=document.querySelector('.deck'),nv=document.getElementById('noteview');let index=0,timer=null;
+  const pad=n=>String(n).padStart(2,'0');
+  slides.forEach((s,i)=>{const n=s.querySelector('.num');if(n)n.textContent=`${pad(i+1)} / ${pad(slides.length)}`});
+  function show(n){index=(n+slides.length)%slides.length;slides.forEach((s,i)=>s.classList.toggle('active',i===index));progress.style.width=`${(index+1)/slides.length*100}%`;document.title=`SurpRice — ${slides[index].dataset.title}`;const t=slides[index].querySelector('.notes');nv.innerHTML=`<b>Speaker notes · ${index+1}/${slides.length} · press N to hide</b>`+(t?t.innerHTML:'')}
+  window.show=show;
+  const step=d=>show(index+d);
+  async function fs(){try{if(!document.fullscreenElement)await deck.requestFullscreen();else await document.exitFullscreen()}catch(e){}}
+  document.getElementById('prev').addEventListener('click',()=>step(-1));document.getElementById('next').addEventListener('click',()=>step(1));document.getElementById('fullscreen').addEventListener('click',fs);
+  document.addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowRight'||k==='PageDown')step(1);else if(k==='ArrowLeft'||k==='PageUp')step(-1);else if(k==='Home')show(0);else if(k==='End')show(slides.length-1);else if(k.toLowerCase()==='f')fs();else if(k.toLowerCase()==='n')nv.classList.toggle('show');else if(k===' '){e.preventDefault();if(timer){clearInterval(timer);timer=null}else timer=setInterval(()=>step(1),25000)}});
+  show(0);
+}
+</script>
+</body>
+</html>

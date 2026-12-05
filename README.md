@@ -1,4 +1,22 @@
-# SurpRice
+<div align="center">
+
+<h1>🌾 SurpRice</h1>
+
+<p><strong>AI predictive maintenance that warns SME rice mills before a machine breaks down, so repairs are planned instead of forced.</strong></p>
+
+<p><strong>Team:</strong> Bong Zi Shan</p>
+
+<p><a href="https://surprice-tau.vercel.app">🌐 Dashboard</a> · <a href="https://surprice-api-cn17.onrender.com">⚙️ Backend API</a> · <a href="https://surprice-api-cn17.onrender.com/docs">📘 API Docs</a> · <a href="https://htmlpreview.github.io/?https://github.com/mavisbong41/Codex_Community_Hackathon_2026_SurpRice/blob/main/presentation/surprice-presentation.html">🖥️ HTML Presentation</a></p>
+
+<p><strong>Demo access:</strong> on the sign-in page, choose <code>Continue as guest</code>. No account needed; guest actions stay in a private sandbox.</p>
+
+</div>
+
+<br>
+
+> SurpRice hears the mill before it stops: AI flags the drift, and the operator makes the call.
+
+---
 
 SurpRice is a full-stack predictive maintenance prototype for ASEAN SME rice factories. It combines live machine telemetry, Remaining Useful Life (RUL) prediction, anomaly change-point detection, maintenance scheduling, and a visual factory dashboard to help small and medium manufacturers reduce unplanned downtime.
 
