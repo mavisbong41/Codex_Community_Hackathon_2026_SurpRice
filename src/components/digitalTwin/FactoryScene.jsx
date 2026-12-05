@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
 import { CLEARANCE, buildOccupancy, checkFit, markObstacle, nearestFit } from '../../services/placement';
 import styled from 'styled-components';
-import { T } from '../../styles/theme';
+import { FONT, T } from '../../styles/theme';
 import { Tag } from '../ui/kit';
 
 const MODEL_URL = '/models/factory_line.glb';
@@ -608,16 +608,15 @@ function LoadingFallback() {
   return (
     <Html center>
       <div style={{
-        padding: '9px 12px',
-        borderRadius: 8,
-        background: 'rgba(255,255,255,.88)',
-        border: '1px solid rgba(226,232,240,.9)',
-        color: '#1748C8',
-        font: '800 10px JetBrains Mono, monospace',
-        letterSpacing: '.12em',
-        textTransform: 'uppercase',
+        padding: '6px 10px',
+        borderRadius: 6,
+        background: '#fff',
+        border: `1px solid ${T.border}`,
+        color: T.sub,
+        font: `500 12px ${FONT.sans}`,
+        whiteSpace: 'nowrap',
       }}>
-        Loading factory twin
+        Loading 3D model…
       </div>
     </Html>
   );
