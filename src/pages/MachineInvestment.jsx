@@ -4,55 +4,77 @@ import { useEffect, useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { LINE_IDS, MACHINE_TYPES, investment } from '../services/plantModel';
 import { parseAsset } from '../services/assetView';
-import { T } from '../styles/theme';
+import { FONT, T } from '../styles/theme';
 import {
-  Button, Field, KV, Panel, PanelBody, PanelHeader, PanelMeta, PanelTitle, Select, Stat, StatLabel, StatUnit, StatValue,
-  Table, Tag, TextInput,
+  Button, Field, Panel, PanelBody, PanelHeader, PanelMeta, PanelTitle, Select, Stat, StatLabel, StatUnit, StatValue, TextInput,
 } from '../components/ui/kit';
-import { Icon } from '../components/ui/icons';
 
 const LANE_Z = { line1: -4.6, line2: 0, line3: 4.6 };
 const LINE_LABEL = { plant: 'Whole plant', line1: 'Line 1', line2: 'Line 2', line3: 'Line 3' };
 
-const Layout = styled.div`
+const Options = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
-  gap: 12px;
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 8px;
 `;
 
-const Choice = styled.tr`
+const Option = styled.button.attrs({ type: 'button' })`
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 9px 11px;
+  background: ${(p) => (p.$active ? T.accentL : T.surface)};
+  border: 1px solid ${(p) => (p.$active ? T.accent : T.border)};
+  border-radius: 6px;
   cursor: pointer;
-  td { background: ${(p) => (p.$active ? T.accentL : 'transparent')}; }
-  &:hover td { background: ${(p) => (p.$active ? T.accentL : '#F9FAFC')}; }
+  font: inherit;
+  &:hover { border-color: ${(p) => (p.$active ? T.accent : T.borderStrong)}; }
+  strong { font-size: 13px; font-weight: 600; color: ${T.text}; }
+  span { font-size: 12px; color: ${T.sub}; }
 `;
 
 const Stats = styled.div`
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid ${T.border};
-  margin-bottom: 12px;
 `;
+
+const List = styled.div`
+  display: grid;
+  margin-top: 14px;
+  border-top: 1px solid ${T.border};
+`;
+
+const Line = styled.div`
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid ${T.border};
+  font-size: 13px;
+  > span:first-child { color: ${T.sub}; }
+  .n { font-family: ${FONT.mono}; font-variant-numeric: tabular-nums; }
+`;
+
+const Check = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  &::before {
+    content: '';
+    width: 7px; height: 7px; border-radius: 50%; flex: none;
+    background: ${(p) => (p.$ok === true ? T.success : p.$ok === false ? T.danger : T.warning)};
+  }
+`;
+
+const Note = styled.p`margin: 12px 0 0; font-size: 12px; color: ${T.muted};`;
 
 const rm = (v) => `RM ${Math.round(v).toLocaleString()}`;
 const num = (v, d = 0) => v.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
-const signed = (v, d = 0, unit = '') => (Math.abs(v) < 10 ** -d / 2 ? '—' : `${v > 0 ? '+' : '−'}${num(Math.abs(v), d)}${unit}`);
+const signedRm = (v) => (Math.round(v) === 0 ? 'RM 0' : `${v > 0 ? '+' : '−'}RM ${num(Math.abs(v))}`);
 
 function nearestLine(z) {
   return LINE_IDS.reduce((best, id) => (Math.abs(LANE_Z[id] - z) < Math.abs(LANE_Z[best] - z) ? id : best), 'line1');
-}
-
-function CheckRow({ name, ok, state, detail }) {
-  const tone = ok === true ? 'success' : ok === false ? 'danger' : 'warning';
-  return (
-    <tr>
-      <td>{name}</td>
-      <td><Tag $tone={tone}>{state}</Tag></td>
-      <td style={{ color: T.sub }}>{detail}</td>
-    </tr>
-  );
 }
 
 export default function MachineInvestment({ mId, assumptions, onNewMachineSelect, placement }) {
@@ -74,40 +96,23 @@ export default function MachineInvestment({ mId, assumptions, onNewMachineSelect
   const result = useMemo(() => (machineType ? investment(a, machineType, units, scope) : null), [a, machineType, units, scope]);
   const placed = placement?.machineType === machineType ? placement?.placed : null;
 
-  const rows = result && [
-    ['Rated throughput', `${num(result.before.throughputKgH)} kg/h`, `${num(result.after.throughputKgH)} kg/h`, signed(result.after.throughputKgH - result.before.throughputKgH, 0, ' kg/h')],
-    ['Monthly output', `${num(result.before.monthlyOutputT)} t`, `${num(result.after.monthlyOutputT)} t`, signed(result.after.monthlyOutputT - result.before.monthlyOutputT, 0, ' t')],
-    ['Operators per shift', num(result.before.operators), num(result.after.operators), signed(result.after.operators - result.before.operators)],
-    ['Average power draw', `${num(result.before.powerKw)} kW`, `${num(result.after.powerKw)} kW`, signed(result.after.powerKw - result.before.powerKw, 0, ' kW')],
-    ['Energy per tonne', `${num(result.before.energyKwhPerT, 1)} kWh/t`, `${num(result.after.energyKwhPerT, 1)} kWh/t`, signed(result.after.energyKwhPerT - result.before.energyKwhPerT, 1, ' kWh/t')],
-    ['Monthly operating profit', rm(result.before.monthlyOperatingProfit), rm(result.after.monthlyOperatingProfit), signed(result.monthlyGain, 0).replace(/^([+−])/, '$1RM ')],
-  ];
-
   return (
-    <Layout>
+    <div style={{ display: 'grid', gap: 12 }}>
       <Panel>
-        <PanelHeader><PanelTitle><Icon name="plus" />Proposed investment</PanelTitle></PanelHeader>
+        <PanelHeader><PanelTitle>Add a machine</PanelTitle></PanelHeader>
         <PanelBody style={{ display: 'grid', gap: 12 }}>
-          <Table aria-label="Machine type">
-            <thead><tr><th>Machine</th><th>Process</th><th className="num">Price</th><th className="num">+kg/h</th><th className="num">Operators</th></tr></thead>
-            <tbody>
-              {MACHINE_TYPES.map((id) => {
-                const m = a.machines[id];
-                return (
-                  <Choice key={id} $active={machineType === id} onClick={() => choose(id)} aria-selected={machineType === id}>
-                    <td><label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
-                      <input type="radio" name="machine-type" checked={machineType === id} onChange={() => choose(id)} />{m.label}
-                    </label></td>
-                    <td style={{ color: T.sub }}>{m.process}</td>
-                    <td className="num">{rm(m.price)}</td>
-                    <td className="num">{signed(m.throughputKgH)}</td>
-                    <td className="num">{signed(m.operators)}</td>
-                  </Choice>
-                );
-              })}
-            </tbody>
-          </Table>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 10 }}>
+          <Options role="radiogroup" aria-label="Machine type">
+            {MACHINE_TYPES.map((id) => {
+              const m = a.machines[id];
+              return (
+                <Option key={id} role="radio" aria-checked={machineType === id} $active={machineType === id} onClick={() => choose(id)}>
+                  <strong>{m.label}</strong>
+                  <span>{rm(m.price)} · +{num(m.throughputKgH)} kg/h</span>
+                </Option>
+              );
+            })}
+          </Options>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px', gap: 10 }}>
             <Field>Install on
               <Select value={scope} onChange={(e) => setScope(e.target.value)}>
                 {['plant', ...LINE_IDS].map((id) => <option key={id} value={id}>{LINE_LABEL[id]}</option>)}
@@ -117,58 +122,52 @@ export default function MachineInvestment({ mId, assumptions, onNewMachineSelect
               <TextInput type="number" min={1} max={20} value={qty} onChange={(e) => setQty(e.target.value)} />
             </Field>
           </div>
-          {machineType
-            ? <PanelMeta>Place the {a.machines[machineType].label.toLowerCase()} in the 3D twin: green spots have room for its full footprint.</PanelMeta>
-            : <PanelMeta>Choose a machine type to see its effect and place it in the 3D twin.</PanelMeta>}
         </PanelBody>
       </Panel>
 
-      <Panel>
-        <PanelHeader>
-          <PanelTitle><Icon name="simulate" />Result</PanelTitle>
-          {result && <PanelMeta>{units} × {result.machine.label} · {LINE_LABEL[scope]}</PanelMeta>}
-          {result && <Button $size="sm" $variant="ghost" style={{ marginLeft: 'auto' }} onClick={() => choose(null)}>Clear</Button>}
-        </PanelHeader>
-        <PanelBody>
-          {!result ? (
-            <PanelMeta>No machine chosen.</PanelMeta>
-          ) : (
-            <>
-              <Stats>
-                <Stat><StatLabel>Capital cost</StatLabel><StatValue>{rm(result.capex)}</StatValue></Stat>
-                <Stat><StatLabel>Operating profit change</StatLabel>
-                  <StatValue $color={result.monthlyGain >= 0 ? T.success : T.danger}>{signed(result.monthlyGain).replace(/^([+−])/, '$1RM ')}<StatUnit>/month</StatUnit></StatValue></Stat>
-                <Stat><StatLabel>Simple payback</StatLabel>
-                  <StatValue>{result.paybackMonths == null ? 'None' : num(result.paybackMonths, 1)}{result.paybackMonths != null && <StatUnit>months</StatUnit>}</StatValue></Stat>
-              </Stats>
+      {result ? (
+        <Panel>
+          <PanelHeader>
+            <PanelTitle>Result</PanelTitle>
+            <PanelMeta>{units} × {result.machine.label} · {LINE_LABEL[scope]}</PanelMeta>
+            <Button $size="sm" $variant="ghost" style={{ marginLeft: 'auto' }} onClick={() => choose(null)}>Clear</Button>
+          </PanelHeader>
+          <PanelBody>
+            <Stats>
+              <Stat><StatLabel>Cost</StatLabel><StatValue>{rm(result.capex)}</StatValue></Stat>
+              <Stat><StatLabel>Profit change</StatLabel>
+                <StatValue $color={result.monthlyGain >= 0 ? T.success : T.danger}>{signedRm(result.monthlyGain)}<StatUnit>/mo</StatUnit></StatValue></Stat>
+              <Stat><StatLabel>Payback</StatLabel>
+                <StatValue>{result.paybackMonths == null ? 'None' : num(result.paybackMonths, 1)}{result.paybackMonths != null && <StatUnit>months</StatUnit>}</StatValue></Stat>
+            </Stats>
 
-              <Table aria-label="Current versus with the new machines">
-                <thead><tr><th>Measure</th><th className="num">Current</th><th className="num">After</th><th className="num">Change</th></tr></thead>
-                <tbody>{rows.map(([label, b, af, d]) => <tr key={label}><td>{label}</td><td className="num">{b}</td><td className="num">{af}</td><td className="num">{d}</td></tr>)}</tbody>
-              </Table>
-
-              <div style={{ fontSize: 12, fontWeight: 600, margin: '14px 0 6px' }}>Site checks</div>
-              <Table aria-label="Site checks">
-                <tbody>
-                  <CheckRow name="Floor space" ok={placed ? true : null} state={placed ? 'Placed' : 'Not placed'}
-                    detail={placed
-                      ? `x ${placed[0].toFixed(2)} m, z ${placed[1].toFixed(2)} m, beside ${LINE_LABEL[nearestLine(placed[1])]}, with 20 cm clearance${units > 1 ? ' (one unit placed; check room for the others)' : ''}`
-                      : 'Click a green spot in the 3D twin to confirm room for the footprint.'} />
-                  <CheckRow name="Electrical capacity" ok={result.power.ok} state={result.power.ok ? 'Within capacity' : 'Over capacity'}
-                    detail={`${num(result.power.plantAfterKw)} kW of ${num(result.power.capacityKw)} kW site supply (${result.power.ok ? `${num(result.power.headroomKw)} kW spare` : `${num(-result.power.headroomKw)} kW short`})`} />
-                  <CheckRow name="Operator training" ok={result.trainingDays <= 1 ? true : null} state={`${result.trainingDays} day${result.trainingDays === 1 ? '' : 's'}`}
-                    detail="Before the machine runs unsupervised." />
-                </tbody>
-              </Table>
-
-              <KV style={{ marginTop: 12 }} $cols="140px 1fr">
-                <dt>Basis</dt>
-                <dd style={{ color: T.sub }}>Plant figures below × {units} unit{units > 1 ? 's' : ''}. Payback = capital cost ÷ monthly profit change, before financing and maintenance.</dd>
-              </KV>
-            </>
-          )}
-        </PanelBody>
-      </Panel>
-    </Layout>
+            <List>
+              <Line><span>Monthly output</span><span className="n">{num(result.before.monthlyOutputT)} → {num(result.after.monthlyOutputT)} t</span></Line>
+              <Line><span>Operators per shift</span><span className="n">{num(result.before.operators)} → {num(result.after.operators)}</span></Line>
+              <Line><span>Operating profit</span><span className="n">{rm(result.before.monthlyOperatingProfit)} → {rm(result.after.monthlyOperatingProfit)} /mo</span></Line>
+              <Line>
+                <span>Floor space</span>
+                <Check $ok={placed ? true : null}>
+                  {placed ? `Placed beside ${LINE_LABEL[nearestLine(placed[1])]}, 20 cm clearance` : 'Not placed yet: click a green spot in the 3D twin'}
+                </Check>
+              </Line>
+              <Line>
+                <span>Electricity</span>
+                <Check $ok={result.power.ok}>
+                  {num(result.power.plantAfterKw)} of {num(result.power.capacityKw)} kW{result.power.ok ? '' : ` (${num(-result.power.headroomKw)} kW short)`}
+                </Check>
+              </Line>
+              <Line>
+                <span>Training</span>
+                <Check $ok={result.trainingDays <= 1 ? true : null}>{result.trainingDays} day{result.trainingDays === 1 ? '' : 's'} before unsupervised use</Check>
+              </Line>
+            </List>
+            <Note>Calculated from the plant figures. Payback = cost ÷ monthly profit change, before financing and maintenance.</Note>
+          </PanelBody>
+        </Panel>
+      ) : (
+        <PanelMeta style={{ padding: '0 2px' }}>Choose a machine to see the cost, payback and whether it fits.</PanelMeta>
+      )}
+    </div>
   );
 }

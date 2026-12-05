@@ -1,9 +1,10 @@
-// Editable plant figures shared by the planning tools. Shown read-only until "Edit" is pressed.
-import { useState } from 'react';
+// Plant figures behind the planning tools: a one-line summary on the page, edited in a dialog.
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import styled from 'styled-components';
 import { LINE_IDS, MACHINE_TYPES } from '../../services/plantModel';
 import { FONT, T } from '../../styles/theme';
-import { Button, Panel, PanelActions, PanelBody, PanelHeader, PanelMeta, PanelTitle, Table, Tag } from '../ui/kit';
+import { Button, SegmentButton, Segmented, Tag } from '../ui/kit';
 import { Icon } from '../ui/icons';
 
 const PLANT_FIELDS = [
@@ -15,124 +16,191 @@ const PLANT_FIELDS = [
   ['operatorRatePerHour', 'Operator cost', 'RM/h'],
   ['tariffPerKwh', 'Electricity tariff', 'RM/kWh'],
   ['electricalCapacityKw', 'Site electrical capacity', 'kW'],
-  ['monthlyOperatingProfit', 'Monthly operating profit (plant)', 'RM'],
+  ['monthlyOperatingProfit', 'Monthly operating profit', 'RM'],
 ];
-
-const LINE_FIELDS = [['throughputKgH', 'Rated throughput', 'kg/h'], ['operators', 'Operators per shift', ''], ['powerKw', 'Average power draw', 'kW']];
-
+const LINE_FIELDS = [['throughputKgH', 'Rated throughput', 'kg/h'], ['operators', 'Operators per shift', ''], ['powerKw', 'Average power', 'kW']];
 const MACHINE_FIELDS = [
-  ['price', 'Price', 'RM'], ['throughputKgH', 'Throughput', '+kg/h'], ['operators', 'Operators', '±'],
-  ['powerKw', 'Power', '+kW'], ['profitPerMonth', 'Profit', 'RM/month'], ['trainingDays', 'Training', 'days'],
+  ['price', 'Price', 'RM'], ['throughputKgH', 'Capacity added', 'kg/h'], ['operators', 'Operator change', 'per shift'],
+  ['powerKw', 'Extra power', 'kW'], ['profitPerMonth', 'Profit added', 'RM/month'], ['trainingDays', 'Operator training', 'days'],
 ];
-
 const LINE_LABEL = { line1: 'Line 1', line2: 'Line 2', line3: 'Line 3' };
 
-const Grid = styled.div`
+const Bar = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: ${T.surface};
+  border: 1px solid ${T.border};
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: ${T.sub};
+`;
+
+const Overlay = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(19, 32, 51, .32);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  place-items: center;
+  padding: 24px;
+`;
+
+const Dialog = styled.div`
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: ${T.surface};
+  border: 1px solid ${T.border};
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(19, 32, 51, .16);
+`;
+
+const Head = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  h2 { margin: 0; font-size: 15px; font-weight: 600; color: ${T.text}; }
+`;
+
+const Body = styled.div`
+  padding: 6px 16px 16px;
+  overflow-y: auto;
+  display: grid;
   gap: 14px;
 `;
 
-const Cell = styled.input`
-  width: 92px;
-  height: 26px;
-  padding: 0 6px;
+const Foot = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid ${T.border};
+  font-size: 12px;
+  color: ${T.muted};
+`;
+
+const Rows = styled.div`display: grid;`;
+
+const Row = styled.label`
+  display: grid;
+  grid-template-columns: 1fr 120px 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid ${T.border};
+  font-size: 13px;
+  color: ${T.text};
+  &:last-child { border-bottom: 0; }
+  span.unit { color: ${T.muted}; font-size: 12px; }
+`;
+
+const Input = styled.input`
+  height: 30px;
+  padding: 0 8px;
   border: 1px solid ${T.borderStrong};
-  border-radius: 4px;
-  font: 12.5px ${FONT.mono};
+  border-radius: 5px;
+  font: 13px ${FONT.mono};
   text-align: right;
   &:focus { outline: none; border-color: ${T.accent}; box-shadow: 0 0 0 2px ${T.accentL}; }
 `;
 
-const Unit = styled.span`color: ${T.muted}; font-size: 11.5px; margin-left: 4px;`;
-const Caption = styled.div`font-size: 12px; font-weight: 600; color: ${T.text}; margin: 2px 0 6px;`;
+const Sub = styled.div`font-size: 12px; font-weight: 600; color: ${T.text}; margin: 4px 0 -4px;`;
 
-const fmt = (v) => (Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
-
-function Value({ editing, value, onChange, label }) {
-  if (!editing) return <span className="num">{fmt(value)}</span>;
-  return <Cell type="number" step="any" aria-label={label} value={value} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />;
+function NumberRow({ label, unit, value, onChange }) {
+  return (
+    <Row>
+      <span>{label}</span>
+      <Input type="number" step="any" value={value} onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))} />
+      <span className="unit">{unit}</span>
+    </Row>
+  );
 }
 
-export default function PlantFigures({ assumptions, update, reset, usingDefaults, show = ['plant', 'lines', 'machines'] }) {
-  const [editing, setEditing] = useState(false);
-  const a = assumptions;
-  return (
-    <Panel>
-      <PanelHeader>
-        <PanelTitle><Icon name="factory" />Plant figures</PanelTitle>
-        {usingDefaults
-          ? <Tag $tone="warning">Default figures, replace with your plant's</Tag>
-          : <Tag $tone="accent">Your figures · saved in this browser</Tag>}
-        <PanelActions>
-          {!usingDefaults && <Button $size="sm" $variant="ghost" onClick={reset}>Restore defaults</Button>}
-          <Button $size="sm" $variant={editing ? 'primary' : 'secondary'} onClick={() => setEditing((v) => !v)}>
-            {editing ? 'Done' : 'Edit figures'}
-          </Button>
-        </PanelActions>
-      </PanelHeader>
-      <PanelBody>
-        <PanelMeta style={{ display: 'block', marginBottom: 10 }}>
-          Every result on this page is calculated from these figures. They are planning inputs, not plant measurements.
-        </PanelMeta>
-        <Grid>
-          {show.includes('plant') && (
-            <div>
-              <Caption>Operation</Caption>
-              <Table aria-label="Operation figures">
-                <tbody>
-                  {PLANT_FIELDS.map(([key, label, unit]) => (
-                    <tr key={key}>
-                      <td>{label}</td>
-                      <td className="num"><Value editing={editing} label={label} value={a.plant[key]} onChange={(v) => update('plant', null, key, v)} /><Unit>{unit}</Unit></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </div>
+function Editor({ assumptions: a, update, reset, usingDefaults, onClose, show }) {
+  const tabs = [['plant', 'Operation'], ['lines', 'Lines'], ['machines', 'Machines']].filter(([id]) => show.includes(id));
+  const [tab, setTab] = useState(tabs[0][0]);
+  const [machine, setMachine] = useState(MACHINE_TYPES[0]);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <Overlay onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <Dialog role="dialog" aria-modal="true" aria-label="Plant figures">
+        <Head>
+          <h2>Plant figures</h2>
+          <Button $size="sm" $variant="ghost" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close"><Icon name="close" /></Button>
+        </Head>
+        <Body>
+          <Segmented role="tablist" aria-label="Figure group">
+            {tabs.map(([id, label]) => <SegmentButton key={id} role="tab" $active={tab === id} onClick={() => setTab(id)}>{label}</SegmentButton>)}
+          </Segmented>
+
+          {tab === 'plant' && (
+            <Rows>
+              {PLANT_FIELDS.map(([k, label, unit]) => (
+                <NumberRow key={k} label={label} unit={unit} value={a.plant[k]} onChange={(v) => update('plant', null, k, v)} />
+              ))}
+            </Rows>
           )}
-          <div style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
-            {show.includes('lines') && (
-              <div>
-                <Caption>Production lines</Caption>
-                <Table aria-label="Production line figures">
-                  <thead><tr><th>Line</th>{LINE_FIELDS.map(([k, l, u]) => <th key={k} className="num">{l}{u && ` (${u})`}</th>)}</tr></thead>
-                  <tbody>
-                    {LINE_IDS.map((id) => (
-                      <tr key={id}>
-                        <td>{LINE_LABEL[id]}</td>
-                        {LINE_FIELDS.map(([k, l]) => (
-                          <td key={k} className="num"><Value editing={editing} label={`${LINE_LABEL[id]} ${l}`} value={a.lines[id][k]} onChange={(v) => update('lines', id, k, v)} /></td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </div>
-            )}
-            {show.includes('machines') && (
-              <div>
-                <Caption>Machine catalogue (per unit added)</Caption>
-                <div style={{ overflowX: 'auto' }}>
-                  <Table aria-label="Machine catalogue">
-                    <thead><tr><th>Machine</th>{MACHINE_FIELDS.map(([k, l, u]) => <th key={k} className="num">{l} ({u})</th>)}</tr></thead>
-                    <tbody>
-                      {MACHINE_TYPES.map((id) => (
-                        <tr key={id}>
-                          <td>{a.machines[id].label}</td>
-                          {MACHINE_FIELDS.map(([k, l]) => (
-                            <td key={k} className="num"><Value editing={editing} label={`${a.machines[id].label} ${l}`} value={a.machines[id][k]} onChange={(v) => update('machines', id, k, v)} /></td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
-                </div>
-              </div>
-            )}
-          </div>
-        </Grid>
-      </PanelBody>
-    </Panel>
+
+          {tab === 'lines' && LINE_IDS.map((id) => (
+            <div key={id}>
+              <Sub>{LINE_LABEL[id]}</Sub>
+              <Rows>
+                {LINE_FIELDS.map(([k, label, unit]) => (
+                  <NumberRow key={k} label={label} unit={unit} value={a.lines[id][k]} onChange={(v) => update('lines', id, k, v)} />
+                ))}
+              </Rows>
+            </div>
+          ))}
+
+          {tab === 'machines' && (
+            <>
+              <Segmented role="group" aria-label="Machine">
+                {MACHINE_TYPES.map((id) => <SegmentButton key={id} $active={machine === id} onClick={() => setMachine(id)}>{a.machines[id].label}</SegmentButton>)}
+              </Segmented>
+              <Rows>
+                {MACHINE_FIELDS.map(([k, label, unit]) => (
+                  <NumberRow key={k} label={label} unit={unit} value={a.machines[machine][k]} onChange={(v) => update('machines', machine, k, v)} />
+                ))}
+              </Rows>
+            </>
+          )}
+        </Body>
+        <Foot>
+          Saved in this browser as you type.
+          {!usingDefaults && <Button $size="sm" $variant="ghost" style={{ marginLeft: 'auto' }} onClick={reset}>Restore defaults</Button>}
+          <Button $size="sm" $variant="primary" style={{ marginLeft: usingDefaults ? 'auto' : 0 }} onClick={onClose}>Done</Button>
+        </Foot>
+      </Dialog>
+    </Overlay>,
+    document.body,
+  );
+}
+
+export default function PlantFigures({ show = ['plant', 'lines', 'machines'], ...figures }) {
+  const [open, setOpen] = useState(false);
+  const { plant } = figures.assumptions;
+  return (
+    <>
+      <Bar>
+        <span>
+          Based on {figures.usingDefaults ? 'default' : 'your'} plant figures: {plant.shiftsPerDay} × {plant.hoursPerShift} h shifts,
+          {' '}{plant.oeePct}% OEE, RM {plant.tariffPerKwh}/kWh.
+        </span>
+        {figures.usingDefaults && <Tag $tone="warning">Replace with your plant's</Tag>}
+        <Button $size="sm" $variant="secondary" style={{ marginLeft: 'auto' }} onClick={() => setOpen(true)}>Edit figures</Button>
+      </Bar>
+      {open && <Editor {...figures} show={show} onClose={() => setOpen(false)} />}
+    </>
   );
 }

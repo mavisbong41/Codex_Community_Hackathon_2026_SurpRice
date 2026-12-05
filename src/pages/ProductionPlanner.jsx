@@ -6,30 +6,56 @@ import styled from 'styled-components';
 import { useFactoryData } from '../context/FactoryData';
 import { LINE_IDS, productionPlan } from '../services/plantModel';
 import { lineStatus } from '../services/assetView';
-import { T } from '../styles/theme';
+import { FONT, T } from '../styles/theme';
 import {
-  Button, Callout, Field, KV, Panel, PanelBody, PanelHeader, PanelMeta, PanelTitle, SegmentButton, Segmented, Stat,
-  StatLabel, StatUnit, StatValue, StatusTag, Table, Tag, TextInput,
+  Button, Callout, Field, Panel, PanelBody, PanelHeader, PanelMeta, PanelTitle, SegmentButton, Segmented, Stat, StatLabel,
+  StatUnit, StatValue, StatusTag, Tag, TextInput,
 } from '../components/ui/kit';
-import { Icon } from '../components/ui/icons';
 
 const LINE_LABEL = { line1: 'Line 1', line2: 'Line 2', line3: 'Line 3' };
 
-const Layout = styled.div`
+const Lines = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
-  gap: 12px;
-  align-items: start;
+  border: 1px solid ${T.border};
+  border-radius: 6px;
+`;
+
+const LineRow = styled.label`
+  display: grid;
+  grid-template-columns: 18px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  & + & { border-top: 1px solid ${T.border}; }
+  .n { font-family: ${FONT.mono}; font-size: 12.5px; color: ${T.sub}; min-width: 84px; text-align: right; }
 `;
 
 const Stats = styled.div`
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid ${T.border};
-  margin-bottom: 12px;
 `;
+
+const List = styled.div`
+  display: grid;
+  margin-top: 14px;
+  border-top: 1px solid ${T.border};
+`;
+
+const Item = styled.div`
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid ${T.border};
+  font-size: 13px;
+  > span:first-child { color: ${T.sub}; }
+  > span:last-child { font-family: ${FONT.mono}; font-variant-numeric: tabular-nums; }
+`;
+
+const Note = styled.p`margin: 12px 0 0; font-size: 12px; color: ${T.muted};`;
 
 const num = (v, d = 0) => v.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
 const rm = (v) => `RM ${num(v)}`;
@@ -53,84 +79,75 @@ export default function ProductionPlanner({ assumptions }) {
   const toggle = (id) => setLineIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : LINE_IDS.filter((x) => prev.includes(x) || x === id)));
 
   return (
-    <Layout>
+    <div style={{ display: 'grid', gap: 12 }}>
       <Panel>
-        <PanelHeader><PanelTitle><Icon name="clock" />Order</PanelTitle></PanelHeader>
+        <PanelHeader><PanelTitle>Order</PanelTitle></PanelHeader>
         <PanelBody style={{ display: 'grid', gap: 12 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <Field>Milled rice to produce (kg)
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+            <Field>Milled rice (kg)
               <TextInput type="number" min={0} inputMode="numeric" placeholder="e.g. 250000" value={targetKg} onChange={(e) => setTargetKg(e.target.value)} />
             </Field>
-            <Field>Deadline (days from start, optional)
+            <Field>Deadline in days (optional)
               <TextInput type="number" min={0} placeholder="e.g. 7" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
             </Field>
           </div>
           <Field as="div">Shifts per day
             <Segmented role="group" aria-label="Shifts per day">
-              {[1, 2, 3].map((n) => <SegmentButton key={n} $active={shifts === n} onClick={() => setShifts(n)}>{n} shift{n > 1 ? 's' : ''} · {n * a.plant.hoursPerShift} h</SegmentButton>)}
+              {[1, 2, 3].map((n) => <SegmentButton key={n} $active={shifts === n} onClick={() => setShifts(n)}>{n} · {n * a.plant.hoursPerShift} h</SegmentButton>)}
             </Segmented>
           </Field>
-          <Table aria-label="Lines to run">
-            <thead><tr><th>Run</th><th>Line</th><th>Machine status</th><th className="num">Rated kg/h</th><th className="num">Operators</th></tr></thead>
-            <tbody>
+          <Field as="div">Lines
+            <Lines>
               {LINE_IDS.map((id) => (
-                <tr key={id}>
-                  <td><input type="checkbox" aria-label={`Run ${LINE_LABEL[id]}`} checked={lineIds.includes(id)} onChange={() => toggle(id)} /></td>
-                  <td>{LINE_LABEL[id]}</td>
-                  <td><StatusTag status={statuses[id]} /></td>
-                  <td className="num">{num(a.lines[id].throughputKgH)}</td>
-                  <td className="num">{a.lines[id].operators}</td>
-                </tr>
+                <LineRow key={id}>
+                  <input type="checkbox" checked={lineIds.includes(id)} onChange={() => toggle(id)} />
+                  <span>{LINE_LABEL[id]}</span>
+                  <StatusTag status={statuses[id]} />
+                  <span className="n">{num(a.lines[id].throughputKgH)} kg/h</span>
+                </LineRow>
               ))}
-            </tbody>
-          </Table>
+            </Lines>
+          </Field>
           {flagged.length > 0 && (
             <Callout tone="warning" title={`${flagged.map((id) => LINE_LABEL[id]).join(', ')} ${flagged.length > 1 ? 'have' : 'has'} machines needing attention`}>
-              The plan assumes rated throughput. Check the maintenance plan before committing these lines.{' '}
+              The plan assumes these lines run at full rate.{' '}
               <Button $size="sm" $variant="ghost" onClick={() => navigate(`/${flagged[0]}/maintenance`)}>Open maintenance</Button>
             </Callout>
           )}
         </PanelBody>
       </Panel>
 
-      <Panel>
-        <PanelHeader>
-          <PanelTitle><Icon name="simulate" />Plan</PanelTitle>
-          {plan && <PanelMeta>{num(target)} kg on {lineIds.map((id) => LINE_LABEL[id].replace('Line ', 'L')).join(' + ')} · {shifts} shift{shifts > 1 ? 's' : ''}/day</PanelMeta>}
-          {plan?.meetsDeadline != null && (
-            <Tag $tone={plan.meetsDeadline ? 'success' : 'danger'} style={{ marginLeft: 'auto' }}>
-              {plan.meetsDeadline ? `Meets deadline · ${plan.slackDays} day${plan.slackDays === 1 ? '' : 's'} spare` : `Misses deadline by ${-plan.slackDays} day${plan.slackDays === -1 ? '' : 's'}`}
-            </Tag>
-          )}
-        </PanelHeader>
-        <PanelBody>
-          {!lineIds.length ? <PanelMeta>Select at least one line.</PanelMeta>
-            : !plan ? <PanelMeta>Enter the amount of milled rice to produce.</PanelMeta> : (
-              <>
-                <Stats>
-                  <Stat><StatLabel>Production days</StatLabel><StatValue>{plan.days}<StatUnit>days</StatUnit></StatValue></Stat>
-                  <Stat><StatLabel>Run time</StatLabel><StatValue>{num(plan.runHours, 1)}<StatUnit>h</StatUnit></StatValue></Stat>
-                  <Stat><StatLabel>Running cost</StatLabel><StatValue>{rm(plan.totalCost)}</StatValue></Stat>
-                </Stats>
-                <Table aria-label="Plan detail">
-                  <tbody>
-                    <tr><td>Effective throughput</td><td className="num">{num(plan.effectiveKgH)} kg/h</td><td style={{ color: T.sub }}>{num(plan.throughputKgH)} kg/h rated × {a.plant.oeePct}% OEE</td></tr>
-                    <tr><td>Paddy required</td><td className="num">{num(plan.paddyKg)} kg</td><td style={{ color: T.sub }}>at {a.plant.millingYieldPct}% milling yield</td></tr>
-                    <tr><td>Operator-hours</td><td className="num">{num(plan.operatorHours)} h</td><td style={{ color: T.sub }}>{plan.operators} operators × run time</td></tr>
-                    <tr><td>Labour cost</td><td className="num">{rm(plan.labourCost)}</td><td style={{ color: T.sub }}>at RM {a.plant.operatorRatePerHour}/operator-hour</td></tr>
-                    <tr><td>Energy</td><td className="num">{num(plan.energyKwh)} kWh</td><td style={{ color: T.sub }}>{num(plan.powerKw)} kW × run time</td></tr>
-                    <tr><td>Energy cost</td><td className="num">{rm(plan.energyCost)}</td><td style={{ color: T.sub }}>at RM {a.plant.tariffPerKwh}/kWh</td></tr>
-                    <tr><td>Running cost per tonne</td><td className="num">{rm(plan.costPerT)}</td><td style={{ color: T.sub }}>labour and energy only</td></tr>
-                  </tbody>
-                </Table>
-                <KV style={{ marginTop: 12 }} $cols="140px 1fr">
-                  <dt>Basis</dt>
-                  <dd style={{ color: T.sub }}>Days = run time ÷ {plan.hoursPerDay} h per day, rounded up. Excludes paddy purchase, packaging, downtime for maintenance and changeovers.</dd>
-                </KV>
-              </>
+      {lineIds.length > 0 && plan ? (
+        <Panel>
+          <PanelHeader>
+            <PanelTitle>Plan</PanelTitle>
+            {plan.meetsDeadline != null && (
+              <Tag $tone={plan.meetsDeadline ? 'success' : 'danger'} style={{ marginLeft: 'auto' }}>
+                {plan.meetsDeadline ? `On time · ${plan.slackDays} day${plan.slackDays === 1 ? '' : 's'} spare` : `Late by ${-plan.slackDays} day${plan.slackDays === -1 ? '' : 's'}`}
+              </Tag>
             )}
-        </PanelBody>
-      </Panel>
-    </Layout>
+          </PanelHeader>
+          <PanelBody>
+            <Stats>
+              <Stat><StatLabel>Days</StatLabel><StatValue>{plan.days}</StatValue></Stat>
+              <Stat><StatLabel>Run time</StatLabel><StatValue>{num(plan.runHours, 1)}<StatUnit>h</StatUnit></StatValue></Stat>
+              <Stat><StatLabel>Running cost</StatLabel><StatValue>{rm(plan.totalCost)}</StatValue></Stat>
+            </Stats>
+            <List>
+              <Item><span>Paddy needed</span><span>{num(plan.paddyKg)} kg</span></Item>
+              <Item><span>Labour</span><span>{rm(plan.labourCost)}</span></Item>
+              <Item><span>Electricity</span><span>{rm(plan.energyCost)}</span></Item>
+              <Item><span>Cost per tonne</span><span>{rm(plan.costPerT)}</span></Item>
+            </List>
+            <Note>
+              {num(plan.throughputKgH)} kg/h × {a.plant.oeePct}% OEE = {num(plan.effectiveKgH)} kg/h, {plan.hoursPerDay} h a day.
+              Excludes paddy purchase, packaging and maintenance downtime.
+            </Note>
+          </PanelBody>
+        </Panel>
+      ) : (
+        <PanelMeta style={{ padding: '0 2px' }}>{lineIds.length ? 'Enter how much milled rice to produce.' : 'Select at least one line.'}</PanelMeta>
+      )}
+    </div>
   );
 }
