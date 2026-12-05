@@ -111,6 +111,21 @@ function MeasuredChart({ title, unit, data, keys, threshold, alarm }) {
   );
 }
 
+// Credit for the measured recordings, as stored with the asset when it was imported.
+function DatasetAttribution({ source }) {
+  return (
+    <p style={{ fontSize: 12, color: T.muted }}>
+      Data: {source.name}{source.providers ? `, ${source.providers}` : ''}
+      {source.bearing ? ` (${source.bearing})` : ''}.{' '}
+      {source.citation && <>Cite: {source.citation}. </>}
+      {source.license && <>Licence: {source.licenseUrl
+        ? <a href={source.licenseUrl} target="_blank" rel="noreferrer">{source.license}</a> : source.license}. </>}
+      {source.url && <a href={source.url} target="_blank" rel="noreferrer">Dataset source</a>}
+      {source.modifications && <> · {source.modifications}</>}
+    </p>
+  );
+}
+
 export default function BearingMonitor() {
   const { refresh: refreshShared } = useFactoryData();
   const [assets, setAssets] = useState(null);
@@ -164,9 +179,9 @@ export default function BearingMonitor() {
   if (!assets) return <Panel><PanelBody><LoadingBlock label="Loading measured bearing assets…" /></PanelBody></Panel>;
   if (!assets.length) {
     return <Panel><EmptyState icon="bearing" title="No measured bearing assets imported">
-      This deployment does not host the XJTU-SY recordings (no redistribution licence is stated). An administrator can replay
-      recordings obtained from the dataset authors with <code>backend/replay_bearing.py</code> (see docs/DEPLOYMENT.md). Nothing here is
-      simulated, and no data is shown until real recordings are imported.
+      No XJTU-SY recordings have been imported into this deployment yet. An administrator can replay recordings obtained from
+      the dataset authors with <code>backend/replay_bearing.py</code> (see docs/DEPLOYMENT.md). Nothing here is simulated, and no
+      data is shown until real recordings are imported.
     </EmptyState></Panel>;
   }
   if (!asset) return <Panel><PanelBody><LoadingBlock label="Loading asset…" /></PanelBody></Panel>;
@@ -196,6 +211,7 @@ export default function BearingMonitor() {
         {assets.length > 1 && <Select aria-label="Bearing asset" style={{ marginLeft: 'auto', width: 'auto' }} value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>}
         <p>{asset.bearingType} on the {asset.testRig}. A laboratory accelerated-life test bearing, not a rice-factory machine.</p>
+        {asset.sourceDataset && <DatasetAttribution source={asset.sourceDataset} />}
       </Header>
 
       <Grid2>

@@ -366,7 +366,7 @@ Since Batch 5C, the app can monitor **real measured laboratory data**: run-to-fa
 - 25.6 kHz sampling; 32,768 samples (1.28 s) recorded **once per minute**; values in **g**.
 - A test stops when the maximum amplitude on either axis exceeds 10× the maximum during normal operation.
 - Lifetimes range from 42 to 2,538 minutes (Table 3 of Lei et al., *J. Mech. Eng.* 55(16), 2019, DOI 10.3901/JME.2019.16.001).
-- Terms: the authors state the data are "publicly available" for validating prognostics algorithms and ask users to cite B. Wang, Y. Lei, N. Li, N. Li, *IEEE Trans. Reliability* 69(1):401–412, 2020, DOI 10.1109/TR.2018.2882682. No redistribution licence is stated, so **no raw data is committed**; only derived metrics and plots are.
+- Terms: the authors state the data are "publicly available" for validating prognostics algorithms and ask users to cite B. Wang, Y. Lei, N. Li, N. Li, *IEEE Trans. Reliability* 69(1):401–412, 2020, DOI 10.1109/TR.2018.2882682. The author has since published the dataset under **CC BY 4.0** (Zenodo record 24373802, Dec 2026), which allows redistribution with attribution. Raw data is still **not committed** (4.44 GB); only derived metrics and plots are, and imported assets store per-recording features with the attribution shown on the Real Bearing Data page.
 
 **Acquisition (reproducible):**
 1. From the authors' MediaFire folder (linked from https://biaowang.tech/xjtu-sy-bearing-datasets/ and the GitHub README), download `Data/XJTU-SY_Bearing_Datasets.part01.rar` … `part06.rar` (4.44 GB) into `backend/data/xjtu_sy/raw/`. Their SHA-256 hashes, as published by MediaFire, are in PROGRESS.md. The Dropbox mirror returned "shared link disabled" in November 2026.

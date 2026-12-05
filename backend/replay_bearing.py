@@ -22,6 +22,20 @@ import urllib.request
 from pathlib import Path
 
 CONDITION_FOLDERS = {1: "35Hz12kN", 2: "37.5Hz11kN", 3: "40Hz10kN"}
+# Stored with the asset and shown wherever its data appears. The dataset is published by its author under CC BY 4.0
+# (Zenodo record 24373802); the authors' repository makes it publicly available and asks users to cite the paper.
+DATASET_ATTRIBUTION = {
+    "name": "XJTU-SY bearing datasets",
+    "providers": "Xi'an Jiaotong University and Changxing Sumyoung Technology Co., Ltd.",
+    "citation": ("B. Wang, Y. Lei, N. Li, N. Li, \"A Hybrid Prognostics Approach for Estimating Remaining Useful Life of "
+                 "Rolling Element Bearings\", IEEE Transactions on Reliability 69(1):401-412, 2020, "
+                 "DOI 10.1109/TR.2018.2882682"),
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "url": "https://zenodo.org/records/24373802",
+    "authorsPage": "https://github.com/WangBiaoXJTU/xjtu-sy-bearing-datasets",
+    "modifications": "Per-recording vibration features computed from the original CSV files; raw waveforms are not stored",
+}
 
 
 def request(method: str, url: str, body: bytes | None = None, content_type: str = "application/json") -> tuple[int, dict]:
@@ -59,9 +73,8 @@ def main() -> None:
     status, asset = request("GET", base)
     if status == 404:
         payload = {"name": f"XJTU-SY {args.bearing_dir.name} (historical replay)", "condition": args.condition,
-                   "sourceDataset": {"name": "XJTU-SY bearing datasets", "bearing": args.bearing_dir.name,
-                                     "folder": f"{args.bearing_dir.parent.name}/{args.bearing_dir.name}",
-                                     "citation": "Wang et al., IEEE Trans. Reliability 2020, DOI 10.1109/TR.2018.2882682"}}
+                   "sourceDataset": {**DATASET_ATTRIBUTION, "bearing": args.bearing_dir.name,
+                                     "folder": f"{args.bearing_dir.parent.name}/{args.bearing_dir.name}"}}
         status, asset = request("POST", base, json.dumps(payload).encode())
         if status != 200:
             raise SystemExit(f"register failed: {status} {asset}")

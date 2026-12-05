@@ -33,8 +33,8 @@ Production limits: this was a warm-service check. A true idle cold-start latency
 sleep after inactivity. The UI exposes connection and error states and a Retry control, while API failures return
 specific HTTP errors; an automated network-failure/retry test exists, but the full browser recovery flow was not
 retested in this production session. Real bearing ingestion and inspection remain pending: no production bearing
-assets were present, no ingestion key was configured locally, and XJTU-SY raw recordings have no stated
-redistribution licence. No raw recordings were uploaded.
+assets were present and no ingestion key was configured locally. No raw recordings were uploaded. (Superseded on
+5 Dec 2026: see section 5.)
 
 Target architecture (all free tiers; nothing here requires a paid plan):
 
@@ -128,15 +128,23 @@ Vite embeds `VITE_*` values in the bundle. They must never contain secrets. A pr
 ## 5. Real measured bearing data (XJTU-SY)
 
 - The raw dataset (~4.44 GB) is not in the repository or the deployment, and is never downloaded at startup.
-- The authors publish it for prognostics research with a citation request, but state no redistribution licence, so
-  this project does not host recordings. The public app works with no bearing asset; the Real Bearing Data page then
-  explains how to import one.
+- Terms: the authors' repository (github.com/WangBiaoXJTU/xjtu-sy-bearing-datasets) makes the data publicly available
+  and asks users to cite Wang et al., IEEE Trans. Reliability 2020 (DOI 10.1109/TR.2018.2882682). The author's Zenodo
+  record 24373802 publishes it under CC BY 4.0, which allows redistribution with attribution. `replay_bearing.py`
+  stores the providers, citation, licence and source links with each asset, and the Real Bearing Data page shows them.
+- The public app also works with no bearing asset; the page then explains how to import one.
+- Registering a second asset from an already imported source folder is rejected, and re-sent recordings are rejected
+  (sequence must be the next one), so an interrupted replay can simply be re-run: it resumes after the last stored
+  recording.
 - To show real data, obtain the dataset yourself from the authors' page, then replay recordings through the API:
 
   ```powershell
-  $env:INGEST_API_KEY="<value from the Render dashboard>"
+  # Paste the key at a hidden prompt; it lives only in this PowerShell process and is removed afterwards.
+  $s = Read-Host "INGEST_API_KEY" -AsSecureString
+  $env:INGEST_API_KEY = [Net.NetworkCredential]::new('', $s).Password
   py backend/replay_bearing.py --api https://<service>.onrender.com/api `
-     --bearing-dir <path>\XJTU-SY_Bearing_Datasets\35Hz12kN\Bearing1_3 --asset-id xjtu-bearing1-3 --condition 1
+     --bearing-dir <path>\XJTU-SY_Bearing_Datasets\35Hz12kN\Bearing1_3 --asset-id xjtu-bearing1-3 --condition 1 --until 145
+  Remove-Item Env:INGEST_API_KEY
   ```
 
   Recordings are ingested strictly in order (no future data), only per-recording features and the file's SHA-256
