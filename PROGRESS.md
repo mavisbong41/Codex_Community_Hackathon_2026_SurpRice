@@ -1,6 +1,6 @@
 # SurpRice improvement progress
 
-## Batch 6B-Fix — Production Reliability and Database Optimisation (fixes deployed; live data check pending quota reset)
+## Batch 6B-Fix — Production Reliability and Database Optimisation (complete; production verified 5 Dec 2026)
 
 ### Root cause (confirmed)
 
@@ -75,21 +75,29 @@ With 5-minute polling, an open workspace tab now costs about 39 reads per 5 minu
   production. The only production-side effect was one anonymous Firebase Auth sign-in for the browser check.
 - Security: authentication and authorisation code unchanged; no secrets, key paths or attribution in commits.
 
-### Not yet verified (blocker)
+### Closing production verification (5 Dec 2026, read-only)
 
-Live content of the data views (machines, factory and machine dashboards, maintenance overview and existing
-history, bearing empty state) cannot be checked until the Firestore daily quota resets at midnight Pacific time
-(08:00 UTC, 1 Dec 2026). Batch 6B is therefore **not** closed. After the reset, run read-only checks only, with no
-writes and no simulation:
+Deployed revision on both hosts: `834399e` (Render live, Vercel production READY); `origin/main` = local `main`.
+No writes, no simulation and no maintenance actions were made; one anonymous guest sign-in was used for the browser.
 
-    curl https://surprice-api-cn17.onrender.com/api/ready
-    curl https://surprice-api-cn17.onrender.com/api/machines
-    curl https://surprice-api-cn17.onrender.com/api/dashboard/overall
-    curl https://surprice-api-cn17.onrender.com/api/maintenance/overview
-    curl https://surprice-api-cn17.onrender.com/api/bearing-assets
-
-Expected: 200s with 12 machines, stored predictions, the existing completed operator action with its history, and
-`[]` for bearing assets. Then open the site once and close the tab.
+- Cold start: first `/api/health` after sleep 48 s, first `/api/ready` 12.7 s. Warm: every endpoint below 0.67-0.85 s.
+- `/api/ready`: `ready`, database ok, RUL model ok.
+- `/api/machines`: 12 machines across line1-line3.
+- `/api/dashboard/overall`: status emergency, factory health 76, worst RUL 15 hours from Line 3 Palletizing Robot 03,
+  model `SurpRice-RUL-GBR-v2`, 60 telemetry readings (latest 30 Nov 09:56 UTC, the last on-demand simulation).
+- `/api/dashboard/line3-palletize`: Impaired, RUL 15 hours, 60 readings.
+- `/api/maintenance/overview`: 12 machines, all with stored predictions; priorities critical and planned; the shared
+  operator action on line1-conveyor persisted as completed with scheduled → rescheduled → completed history and its
+  actor; no sandbox record visible publicly.
+- `/api/bearing-assets`: `[]` (no recordings hosted, by design). `/api/demo/simulation`: 0 runs today, 8 left.
+- Browser (production, guest): Welcome shows the guest sandbox role and 2 Critical / 10 Normal; Monitoring shows the
+  3D twin, 60 readings, RUL 15 h and "API connected" with no error; Maintenance shows the persisted history with
+  "by deploy-verifier" and the guest sandbox notice; Real bearing data shows the explained empty state; Simulators
+  and Advisor show their simulation/scenario labels.
+- Automated: backend 146 OK (5 emulator-only skipped), frontend 40/40, ESLint clean, build OK. `npm audit` could not
+  be re-run (registry connection reset); it last reported 0 vulnerabilities on 30 Nov.
+- Minor cosmetic issue found: for about a second while shared data first loads, the sidebar labels each line
+  "Offline" instead of a neutral loading state.
 
 ### Remaining limits
 
@@ -101,7 +109,7 @@ Expected: 200s with 12 machines, stored predictions, the existing completed oper
 - Real bearing data is still not hosted; the synthetic RUL model is not field-validated.
 
 
-## Batch 6B — Public Cloud Deployment (deployed; stabilised in Batch 6B-Fix below)
+## Batch 6B — Public Cloud Deployment (complete; stabilised and verified in Batch 6B-Fix above)
 
 ### Checkpoint
 
