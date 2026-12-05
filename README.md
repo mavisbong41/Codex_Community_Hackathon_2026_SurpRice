@@ -18,12 +18,49 @@
 
 ---
 
+## Table of Contents
+
+- [Project Overview](#project-overview)
+- [Live Deployment](#live-deployment)
+- [Architecture Diagram](#architecture-diagram)
+- [Tech Stack](#tech-stack)
+- [Core Features](#core-features)
+- [Getting Started](#getting-started)
+- [Available Scripts](#available-scripts)
+- [API Reference](#api-reference)
+- [Firestore Data Model](#firestore-data-model)
+- [Project Structure](#project-structure)
+- [Case Study Coverage](#case-study-coverage)
+- [Deployment](#deployment)
+- [Security and Authentication](#security-and-authentication)
+- [Health checks](#health-checks)
+- [Environment Variables](#environment-variables)
+- [References](#references)
+
+## Project Overview
+
 SurpRice is a full-stack predictive maintenance prototype for ASEAN SME rice factories. It combines live machine telemetry, Remaining Useful Life (RUL) prediction, anomaly change-point detection, maintenance scheduling, and a visual factory dashboard to help small and medium manufacturers reduce unplanned downtime.
 
-### Live deployment (Batch 6B)
+SurpRice monitors rice production machinery such as huskers, milling units, conveyors, and palletizing equipment. Sensor readings are stored in Firebase Firestore, processed by a FastAPI backend, and converted into actionable health insights for the React dashboard.
 
-- Frontend: [surprice-tau.vercel.app](https://surprice-tau.vercel.app) on Vercel Hobby.
-- API: [surprice-api-cn17.onrender.com](https://surprice-api-cn17.onrender.com) on Render Free (Singapore).
+The project is aligned with **SDG 9 Target 9.4** by supporting more resilient, efficient, and data-informed industrial operations for SMEs.
+
+The system can:
+
+- Predict machine Remaining Useful Life using a trained scikit-learn regression model.
+- Detect machine degradation change-points from recent telemetry windows.
+- Explain why risk is rising through top contributing features and plain-language reasons.
+- Visualize live factory health through dashboard cards, charts, alerts, and a 3D digital twin.
+- Schedule maintenance actions based on RUL and machine risk level.
+- Simulate live IoT telemetry streams for demo and testing.
+- Evaluate NASA CMAPSS FD001 when its data is supplied; generate the synthetic SME demo model only on explicit request.
+
+## Live Deployment
+
+Batch 6B. The Dashboard, Backend API and API Docs links are at the top of this page.
+
+- Frontend: React on Vercel Hobby.
+- API: FastAPI on Render Free (Singapore).
 - Database and authentication: Firebase project `surprice-af34c` on Spark.
 
 Current status and its evidence are kept in [PROGRESS.md](PROGRESS.md) (Batch 6B-Fix). In short: the deployment
@@ -38,22 +75,6 @@ What the data is: factory machines run on **synthetic** telemetry from a generat
 demand); RUL comes from a model trained on synthetic data and is not field-validated. NASA CMAPSS and XJTU-SY are
 public research datasets used offline for evaluation; no real bearing recordings are hosted in production. Nothing
 in the live app is a measurement from physical plant equipment.
-
-The project is aligned with **SDG 9 Target 9.4** by supporting more resilient, efficient, and data-informed industrial operations for SMEs.
-
-## Project Overview
-
-SurpRice monitors rice production machinery such as huskers, milling units, conveyors, and palletizing equipment. Sensor readings are stored in Firebase Firestore, processed by a FastAPI backend, and converted into actionable health insights for the React dashboard.
-
-The system can:
-
-- Predict machine Remaining Useful Life using a trained scikit-learn regression model.
-- Detect machine degradation change-points from recent telemetry windows.
-- Explain why risk is rising through top contributing features and plain-language reasons.
-- Visualize live factory health through dashboard cards, charts, alerts, and a 3D digital twin.
-- Schedule maintenance actions based on RUL and machine risk level.
-- Simulate live IoT telemetry streams for demo and testing.
-- Evaluate NASA CMAPSS FD001 when its data is supplied; generate the synthetic SME demo model only on explicit request.
 
 ## Architecture Diagram
 
