@@ -28,7 +28,6 @@ const Header = styled.div`
   padding: 10px 14px;
   background: ${T.surface};
   border: 1px solid ${T.border};
-  border-left: 3px solid ${T.accent};
   border-radius: 8px;
   h2 { font-size: 15px; font-weight: 600; }
   p { flex-basis: 100%; font-size: 12px; color: ${T.sub}; }

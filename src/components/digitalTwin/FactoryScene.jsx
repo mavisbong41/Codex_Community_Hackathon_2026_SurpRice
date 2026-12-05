@@ -13,6 +13,8 @@ import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
 import { CLEARANCE, buildOccupancy, checkFit, markObstacle, nearestFit } from '../../services/placement';
 import styled from 'styled-components';
+import { T } from '../../styles/theme';
+import { Tag } from '../ui/kit';
 
 const MODEL_URL = '/models/factory_line.glb';
 const LANE_SPACING = 4.6;
@@ -51,175 +53,44 @@ const Shell = styled.div`
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 18% 18%, rgba(59,130,246,.14), transparent 26%),
-    radial-gradient(circle at 86% 74%, rgba(14,165,233,.12), transparent 28%),
-    linear-gradient(180deg, #eef4fb 0%, #dbe4ef 100%);
-`;
-
-const TopHud = styled.div`
-  position: absolute;
-  left: 320px;
-  right: 16px;
-  bottom: 16px;
-  z-index: 8;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  pointer-events: none;
-
-  @media (max-width: 980px) {
-    left: 16px;
-    bottom: 54px;
-  }
-`;
-
-const PresetBar = styled.div`
-  display: flex;
-  gap: 7px;
-  padding: 6px;
-  border-radius: 8px;
-  background: rgba(255,255,255,.78);
-  border: 1px solid rgba(226,232,240,.9);
-  box-shadow: 0 12px 30px rgba(15,23,42,.12);
-  backdrop-filter: blur(16px);
-  pointer-events: auto;
-`;
-
-const PresetButton = styled.button`
-  border: 0;
-  border-radius: 6px;
-  padding: 7px 10px;
-  cursor: pointer;
-  background: ${(p) => p.$active ? 'linear-gradient(135deg,#1748C8,#3B6EF0)' : 'transparent'};
-  color: ${(p) => p.$active ? '#fff' : '#475569'};
-  font: 800 .58rem 'JetBrains Mono', monospace;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-`;
-
-const StatusHud = styled.div`
-  display: flex;
-  gap: 7px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-`;
-
-const HudChip = styled.div`
-  padding: 7px 9px;
-  border-radius: 6px;
-  background: rgba(255,255,255,.8);
-  border: 1px solid rgba(226,232,240,.92);
-  box-shadow: 0 10px 26px rgba(15,23,42,.1);
-  color: ${(p) => p.$warn ? '#d97706' : '#1748C8'};
-  font: 800 .54rem 'JetBrains Mono', monospace;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-`;
-
-const PlacementModePill = styled.div`
-  position: absolute;
-  left: 18px;
-  bottom: 58px;
-  z-index: 9;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(236,253,245,.9);
-  border: 1px solid rgba(34,197,94,.28);
-  box-shadow: 0 14px 34px rgba(15,23,42,.12);
-  color: #15803d;
-  font: 900 .55rem 'JetBrains Mono', monospace;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  pointer-events: none;
+  background: #E9EDF2;
 `;
 
 const PlacementLegend = styled.div`
   position: absolute;
-  left: 18px;
-  top: 72px;
+  left: 12px;
+  top: 12px;
   z-index: 9;
-  max-width: 280px;
-  padding: 12px 13px;
-  border-radius: 10px;
-  background: rgba(255,255,255,.84);
-  border: 1px solid rgba(226,232,240,.95);
-  box-shadow: 0 16px 38px rgba(15,23,42,.14);
-  backdrop-filter: blur(18px);
-  color: #334155;
+  width: 280px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: ${T.surface};
+  border: 1px solid ${T.border};
+  color: ${T.sub};
+  font-size: 12px;
+  line-height: 1.45;
 `;
 
 const PlacementLegendTitle = styled.div`
-  color: #0f172a;
-  font-size: .72rem;
-  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: ${T.text};
+  font-size: 12.5px;
+  font-weight: 600;
 `;
 
 const PlacementLegendBody = styled.div`
   margin-top: 6px;
-  color: #64748b;
-  font-size: .62rem;
-  line-height: 1.45;
 `;
 
-const DetailPanel = styled.div`
-  position: absolute;
-  right: 16px;
-  top: 72px;
-  z-index: 9;
-  width: 260px;
-  padding: 14px;
-  border-radius: 12px;
-  background: rgba(255,255,255,.86);
-  border: 1px solid rgba(226,232,240,.95);
-  box-shadow: 0 18px 42px rgba(15,23,42,.16);
-  backdrop-filter: blur(18px);
-`;
-
-const DetailEyebrow = styled.div`
-  color: #1748C8;
-  font: 800 .52rem 'JetBrains Mono', monospace;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-`;
-
-const DetailTitle = styled.div`
-  margin-top: 7px;
-  font-size: .95rem;
-  font-weight: 800;
-  color: #0f172a;
-`;
-
-const DetailGrid = styled.div`
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-`;
-
-const DetailMetric = styled.div`
-  border-radius: 8px;
-  padding: 9px;
-  background: rgba(248,250,252,.86);
-  border: 1px solid rgba(226,232,240,.92);
-`;
-
-const MetricLabel = styled.div`
-  color: #64748b;
-  font: 800 .46rem 'JetBrains Mono', monospace;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-`;
-
-const MetricValue = styled.div`
-  margin-top: 5px;
-  color: ${(p) => p.$warn ? '#d97706' : '#0f172a'};
-  font-size: .78rem;
-  font-weight: 800;
+const PlacementState = styled.div`
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid ${T.border};
+  font-weight: 600;
+  color: ${(p) => (p.$ok ? T.success : T.danger)};
 `;
 
 function ProductionLane({ lane, selectedId, onSelect, statuses, interactive = true }) {
@@ -752,10 +623,15 @@ function LoadingFallback() {
   );
 }
 
-export default function FactoryScene({ mId = 'overall', showNewMachine = false, onSelectMachine, statuses }) {
+export default function FactoryScene({ mId = 'overall', showNewMachine = false, onSelectMachine, statuses, onPlacementChange }) {
   const [activePreset, setActivePreset] = useState('factory');
   const [selected, setSelected] = useState(null);
   const [placement, setPlacement] = useState(null);
+
+  // Tell the planning page where (and whether) the proposed machine has been placed.
+  useEffect(() => {
+    onPlacementChange?.(showNewMachine && placement?.machineType === showNewMachine ? placement : null);
+  }, [placement, showNewMachine, onPlacementChange]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -812,24 +688,24 @@ export default function FactoryScene({ mId = 'overall', showNewMachine = false, 
       </Canvas>
 
       {showNewMachine && (
-        <>
-          <PlacementLegend>
-            <PlacementLegendTitle>{getMachineLabel(showNewMachine)} Placement</PlacementLegendTitle>
-            <PlacementLegendBody>
-              Move over the floor: green means the whole footprint fits with {CLEARANCE_LABEL} clearance from existing
-              equipment, red means it overlaps equipment or leaves the floor. Click a green spot to place it.
-            </PlacementLegendBody>
-            {placement?.machineType === showNewMachine && (
-              <PlacementLegendBody style={{ color: placement.placed ? '#15803d' : placement.reason === 'fits' ? '#15803d' : '#b91c1c', fontWeight: 700 }}>
-                {placement.placed
-                  ? `Placed at x ${placement.placed[0].toFixed(2)} m, z ${placement.placed[1].toFixed(2)} m. Click elsewhere to move it.`
-                  : placement.reason === 'fits' ? 'Fits here: click to place.'
-                    : placement.reason === 'outside' ? 'Outside the factory floor.' : 'Overlaps existing equipment.'}
-              </PlacementLegendBody>
-            )}
-          </PlacementLegend>
-          <PlacementModePill>{placement?.placed ? 'Placed · single machine (simulation)' : 'Placement preview · single machine (simulation)'}</PlacementModePill>
-        </>
+        <PlacementLegend role="status">
+          <PlacementLegendTitle>
+            <span>Place {getMachineLabel(showNewMachine)}</span>
+            <Tag $tone="neutral">Simulation</Tag>
+          </PlacementLegendTitle>
+          <PlacementLegendBody>
+            Green: the whole footprint fits with {CLEARANCE_LABEL} clearance. Red: it overlaps equipment or leaves the
+            floor. Click a green spot to place it.
+          </PlacementLegendBody>
+          {placement?.machineType === showNewMachine && (
+            <PlacementState $ok={Boolean(placement.placed) || placement.reason === 'fits'}>
+              {placement.placed
+                ? `Placed at x ${placement.placed[0].toFixed(2)} m, z ${placement.placed[1].toFixed(2)} m. Click elsewhere to move it.`
+                : placement.reason === 'fits' ? 'Fits here: click to place.'
+                  : placement.reason === 'outside' ? 'Outside the factory floor.' : 'Overlaps existing equipment.'}
+            </PlacementState>
+          )}
+        </PlacementLegend>
       )}
 
     </Shell>

@@ -299,7 +299,7 @@ export const Table = styled.table`
   }
   td { padding: 8px 10px; border-bottom: 1px solid ${T.border}; vertical-align: middle; color: ${T.text}; }
   tbody tr:hover td { background: #F9FAFC; }
-  td.num, th.num { text-align: right; font-family: ${FONT.mono}; font-variant-numeric: tabular-nums; }
+  td.num, th.num { text-align: right; font-family: ${FONT.mono}; font-variant-numeric: tabular-nums; white-space: nowrap; }
 `;
 
 export const Field = styled.label`

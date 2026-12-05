@@ -69,7 +69,7 @@ const Hint = styled.div`
   pointer-events: none;
 `;
 
-export default function TwinPanel({ mId, machines, currentTab, navigate, onMaximize, onClose, maximized, showNewMachine }) {
+export default function TwinPanel({ mId, machines, currentTab, navigate, onMaximize, onClose, maximized, showNewMachine, onPlacementChange }) {
   const parsed = parseAsset(mId);
   const [sceneKey, setSceneKey] = useState(0);
   const [assistant, setAssistant] = useState(false);
@@ -113,7 +113,7 @@ export default function TwinPanel({ mId, machines, currentTab, navigate, onMaxim
         </PanelActions>
       </PanelHeader>
       <Viewport>
-        <FactoryScene key={sceneKey} mId={mId} showNewMachine={showNewMachine} onSelectMachine={(id) => go(id)}
+        <FactoryScene key={sceneKey} mId={mId} showNewMachine={showNewMachine} onPlacementChange={onPlacementChange} onSelectMachine={(id) => go(id)}
           statuses={Object.fromEntries(machines.map((m) => [m.id, machineStatus(m)]))} />
         <Overlay>
           <SourceTag source="synthetic" title="Factory telemetry is generated demo data" />

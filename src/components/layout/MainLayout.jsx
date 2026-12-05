@@ -369,6 +369,7 @@ function Shell() {
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
   }, [alertsOpen]);
   const [newMachineType, setNewMachineType] = useState(null);
+  const [placement, setPlacement] = useState(null);
 
 
   const update = useCallback((next) => {
@@ -406,7 +407,7 @@ function Shell() {
   const contentPage = (
     <Routes>
       <Route path="dashboard" element={<Dashboard mId={mId} />} />
-      <Route path="ai-prediction" element={<AIModuleSwitcher mId={mId} onNewMachineSelect={setNewMachineType} />} />
+      <Route path="ai-prediction" element={<AIModuleSwitcher mId={mId} onNewMachineSelect={setNewMachineType} placement={placement} />} />
       <Route path="maintenance" element={<Maintenance mId={mId} />} />
       <Route path="ai-advisor" element={<AIAdvisor mId={mId} />} />
       <Route path="bearing" element={<BearingMonitor />} />
@@ -534,7 +535,7 @@ function Shell() {
             {panes.twin && (
               <Pane $basis={twinBasis}>
                 <Suspense fallback={<LoadingBlock label="Loading 3D twin…" />}>
-                <TwinPanel mId={mId} machines={machines} currentTab={route} navigate={navigate} showNewMachine={newMachineType}
+                <TwinPanel mId={mId} machines={machines} currentTab={route} navigate={navigate} showNewMachine={newMachineType} onPlacementChange={setPlacement}
                   maximized={layout.mode === 'twin'}
                   onMaximize={() => update(layout.mode === 'twin' ? restore(layout, route) : { ...setMode(layout, route, 'twin'), previous: layout.mode })}
                   onClose={panes.content ? () => update(closePane(layout, route, 'twin')) : null} />
