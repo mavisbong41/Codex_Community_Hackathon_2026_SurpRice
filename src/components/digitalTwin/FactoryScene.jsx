@@ -11,11 +11,14 @@ import {
 } from '@react-three/drei';
 import * as THREE from 'three';
 import { SkeletonUtils } from 'three-stdlib';
+import { CLEARANCE, buildOccupancy, checkFit, markObstacle, nearestFit } from '../../services/placement';
 import styled from 'styled-components';
 
 const MODEL_URL = '/models/factory_line.glb';
 const LANE_SPACING = 4.6;
-const SNAP = 0.5;
+const SNAP = 0.25;
+const MODEL_SCALE = 0.58;
+const CLEARANCE_LABEL = `${Math.round(CLEARANCE * 100)} cm`;
 
 const CAMERA_PRESETS = {
   factory: { label: 'Full Factory', position: [13.2, 8.2, 13.6], target: [6.6, 0.4, 1.5] },
@@ -37,34 +40,12 @@ const MACHINE_LAYOUT = [
   { type: 'palletize', label: 'Palletizing Robot', x: 9.2, z: 2.55, size: [1.65, 1.75] },
 ];
 
-const PLACEMENT_ZONES = [
-  { id: 'intake-bay', label: 'Intake bay', x: 11.8, z: 0.9, w: 2.9, d: 2.0, accepts: ['husker', 'milling'] },
-  { id: 'transfer-bay', label: 'Transfer bay', x: 11.9, z: 3.45, w: 3.6, d: 2.1, accepts: ['conveyor'] },
-  { id: 'packing-bay', label: 'Packing bay', x: 11.8, z: 6.35, w: 3.7, d: 2.7, accepts: ['palletize'] },
-];
-
 const MACHINE_FOOTPRINTS = {
   husker: { w: 1.7, d: 1.55 },
   milling: { w: 2.1, d: 1.7 },
   conveyor: { w: 3.4, d: 1.05 },
   palletize: { w: 2.8, d: 2.3 },
 };
-
-const PLACEMENT_START = {
-  husker: [11.8, 0.04, 0.9],
-  milling: [11.8, 0.04, 0.9],
-  conveyor: [11.9, 0.04, 3.45],
-  palletize: [11.8, 0.04, 6.35],
-};
-
-const OCCUPIED_RECTS = LANES.flatMap((lane) =>
-  MACHINE_LAYOUT.map((machine) => ({
-    x: machine.x,
-    z: lane.z + machine.z,
-    w: machine.size[0] + 0.35,
-    d: machine.size[1] + 0.35,
-  }))
-);
 
 const Shell = styled.div`
   position: absolute;
@@ -241,7 +222,7 @@ const MetricValue = styled.div`
   font-weight: 800;
 `;
 
-function ProductionLane({ lane, selectedId, onSelect, statuses }) {
+function ProductionLane({ lane, selectedId, onSelect, statuses, interactive = true }) {
   const gltf = useGLTF(MODEL_URL);
   const handleLaneClick = (event) => {
     event.stopPropagation();
@@ -291,7 +272,8 @@ function ProductionLane({ lane, selectedId, onSelect, statuses }) {
 
   return (
     <group position={[0, 0, lane.z]}>
-      <group scale={0.58} rotation={[0, 0, 0]} onClick={handleLaneClick}>
+      {/* While placing a new machine, clicks belong to the placement floor, not to machine selection. */}
+      <group scale={MODEL_SCALE} rotation={[0, 0, 0]} onClick={interactive ? handleLaneClick : undefined}>
         <primitive object={model} />
       </group>
 
@@ -305,10 +287,10 @@ function ProductionLane({ lane, selectedId, onSelect, statuses }) {
           <group key={id} position={[machine.x, 0.04, machine.z]}>
             <mesh
               position={[0, 1.0, 0]}
-              onClick={(event) => {
+              onClick={interactive ? (event) => {
                 event.stopPropagation();
                 onSelect({ id, lane, machine, position: [machine.x, 0.35, lane.z + machine.z] });
-              }}
+              } : undefined}
             >
               <boxGeometry args={[machine.size[0] + 0.25, 2.1, machine.size[1] + 0.25]} />
               <meshBasicMaterial transparent opacity={0.01} depthWrite={false} color="#38bdf8" />
@@ -486,19 +468,73 @@ function CameraController({ presetKey, focus }) {
   );
 }
 
-function PlacementSystem({ active }) {
+// Floor outline and the floor footprint of every triangle in the factory model, for every production line, in metres.
+// Triangles (not whole meshes) are used because many meshes in the model are merged groups whose bounding boxes would
+// cover the open floor between machines.
+function useFactoryObstacles() {
+  const gltf = useGLTF(MODEL_URL);
+  return useMemo(() => {
+    const scene = gltf.scene;
+    scene.updateMatrixWorld(true);
+    const s = MODEL_SCALE;
+    const modelBox = new THREE.Box3().setFromObject(scene);
+    const floors = [
+      { minX: -10, maxX: 10, minZ: -9, maxZ: 9 }, // scene floor plane
+      ...LANES.map((lane) => ({ // each line's own factory floor
+        minX: modelBox.min.x * s, maxX: modelBox.max.x * s,
+        minZ: modelBox.min.z * s + lane.z, maxZ: modelBox.max.z * s + lane.z,
+      })),
+    ];
+    const floor = {
+      minX: Math.min(...floors.map((f) => f.minX)), maxX: Math.max(...floors.map((f) => f.maxX)),
+      minZ: Math.min(...floors.map((f) => f.minZ)), maxZ: Math.max(...floors.map((f) => f.maxZ)),
+    };
+    const occupancy = buildOccupancy([], { floor, floors });
+    const v = new THREE.Vector3();
+    const xs = [0, 0, 0];
+    const ys = [0, 0, 0];
+    const zs = [0, 0, 0];
+    scene.traverse((child) => {
+      if (!child.isMesh) return;
+      const position = child.geometry.attributes.position;
+      const index = child.geometry.index;
+      const count = index ? index.count : position.count;
+      for (let t = 0; t + 2 < count; t += 3) {
+        for (let k = 0; k < 3; k += 1) {
+          v.fromBufferAttribute(position, index ? index.getX(t + k) : t + k).applyMatrix4(child.matrixWorld);
+          xs[k] = v.x * s; ys[k] = v.y * s; zs[k] = v.z * s;
+        }
+        // Floor slabs and flat floor markings do not block a machine.
+        if (Math.max(ys[0], ys[1], ys[2]) < 0.08) continue;
+        const minX = Math.min(xs[0], xs[1], xs[2]);
+        const maxX = Math.max(xs[0], xs[1], xs[2]);
+        const minZ = Math.min(zs[0], zs[1], zs[2]);
+        const maxZ = Math.max(zs[0], zs[1], zs[2]);
+        for (const lane of LANES) markObstacle(occupancy, minX, maxX, minZ + lane.z, maxZ + lane.z);
+      }
+    });
+    return occupancy;
+  }, [gltf.scene]);
+}
+
+// Hover to preview a machine anywhere on the floor; click a spot where it fits to place it there.
+function PlacementSystem({ active, onStatus }) {
   const machineType = typeof active === 'string' ? active : 'conveyor';
   const footprint = MACHINE_FOOTPRINTS[machineType] || MACHINE_FOOTPRINTS.conveyor;
-  const initialPoint = PLACEMENT_START[machineType] || PLACEMENT_START.conveyor;
-  const [placement, setPlacement] = useState({ machineType, point: initialPoint });
-  const point = placement.machineType === machineType ? placement.point : initialPoint;
-  const setPoint = (nextPoint) => setPlacement({ machineType, point: nextPoint });
+  const occupancy = useFactoryObstacles();
+  const start = useMemo(() => nearestFit(occupancy, 11.5, 1, footprint) || [11.5, 1], [occupancy, footprint]);
+  const [state, setState] = useState({ machineType, hover: null, placed: null });
+  const current = state.machineType === machineType ? state : { machineType, hover: null, placed: null };
+  const snap = (v) => Math.round(v / SNAP) * SNAP;
+  const hover = current.hover || current.placed || start;
+  const hoverFit = useMemo(() => checkFit(occupancy, hover[0], hover[1], footprint), [occupancy, hover, footprint]);
+  const shown = current.placed || hover;
+  const shownFit = current.placed ? { ok: true, reason: 'fits' } : hoverFit;
 
-  const snapped = useMemo(() => {
-    const [x, y, z] = point;
-    return [Math.round(x / SNAP) * SNAP, y, Math.round(z / SNAP) * SNAP];
-  }, [point]);
-  const valid = useMemo(() => isPlacementValid(snapped, footprint, machineType), [snapped, footprint, machineType]);
+  useEffect(() => {
+    if (!active) return;
+    onStatus?.({ machineType, reason: hoverFit.reason, hover, placed: current.placed });
+  }, [active, machineType, hoverFit.reason, hover[0], hover[1], current.placed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!active) return null;
 
@@ -506,74 +542,30 @@ function PlacementSystem({ active }) {
     <group>
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, 0.02, 0]}
+        position={[(occupancy.floor.minX + occupancy.floor.maxX) / 2, 0.02, (occupancy.floor.minZ + occupancy.floor.maxZ) / 2]}
         onPointerMove={(event) => {
           event.stopPropagation();
-          setPoint([event.point.x, 0.04, event.point.z]);
+          const next = [snap(event.point.x), snap(event.point.z)];
+          if (next[0] !== hover[0] || next[1] !== hover[1]) setState({ ...current, hover: next });
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          const spot = [snap(event.point.x), snap(event.point.z)];
+          if (checkFit(occupancy, spot[0], spot[1], footprint).ok) setState({ ...current, hover: spot, placed: spot });
         }}
       >
-        <planeGeometry args={[20, 18]} />
+        <planeGeometry args={[occupancy.floor.maxX - occupancy.floor.minX, occupancy.floor.maxZ - occupancy.floor.minZ]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
-      {PLACEMENT_ZONES.map((zone) => (
-        <group key={zone.id}>
-          <PlacementGrid zone={zone} machineType={machineType} footprint={footprint} />
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[zone.x, 0.032, zone.z]}>
-            <planeGeometry args={[zone.w, zone.d]} />
-            <meshBasicMaterial
-              color={isPlacementValid([zone.x, 0.04, zone.z], footprint, machineType) ? '#22c55e' : '#ef4444'}
-              transparent
-              opacity={zone.accepts.includes(machineType) ? 0.1 : 0.045}
-            />
-          </mesh>
-          <Html position={[zone.x, 0.1, zone.z - zone.d / 2 - 0.18]} transform distanceFactor={9}>
-            <div style={{
-              padding: '4px 7px',
-              borderRadius: 5,
-              background: 'rgba(255,255,255,.84)',
-              border: '1px solid rgba(226,232,240,.9)',
-              color: zone.accepts.includes(machineType) ? '#1748C8' : '#94a3b8',
-              font: '800 7px JetBrains Mono, monospace',
-              letterSpacing: '.1em',
-              textTransform: 'uppercase',
-              whiteSpace: 'nowrap',
-            }}>
-              {zone.label}
-            </div>
-          </Html>
-        </group>
-      ))}
-
-      <PlacementPreview position={snapped} valid={valid} machineType={machineType} />
-    </group>
-  );
-}
-
-function PlacementGrid({ zone, machineType, footprint }) {
-  const accepts = zone.accepts.includes(machineType);
-  const canFit = isPlacementValid([zone.x, 0.04, zone.z], footprint, machineType);
-  const color = canFit ? '#22c55e' : accepts ? '#f59e0b' : '#ef4444';
-  const cells = [];
-  const step = 0.5;
-  for (let x = -zone.w / 2 + step / 2; x < zone.w / 2; x += step) {
-    for (let z = -zone.d / 2 + step / 2; z < zone.d / 2; z += step) {
-      cells.push([x, z]);
-    }
-  }
-
-  return (
-    <group position={[zone.x, 0.038, zone.z]}>
-      {cells.map(([x, z]) => (
-        <mesh key={`${x}-${z}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0, z]}>
-          <planeGeometry args={[step * 0.88, step * 0.88]} />
-          <meshBasicMaterial color={color} transparent opacity={accepts ? 0.16 : 0.05} depthWrite={false} />
+      {/* Where a click would place it: green fits, red does not. */}
+      {current.placed && (current.hover?.[0] !== current.placed[0] || current.hover?.[1] !== current.placed[1]) && current.hover && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[current.hover[0], 0.05, current.hover[1]]}>
+          <planeGeometry args={[footprint.w, footprint.d]} />
+          <meshBasicMaterial color={hoverFit.ok ? '#22c55e' : '#ef4444'} transparent opacity={0.3} depthWrite={false} />
         </mesh>
-      ))}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, 0]}>
-        <planeGeometry args={[footprint.w, footprint.d]} />
-        <meshBasicMaterial color={color} transparent opacity={accepts ? 0.18 : 0.04} depthWrite={false} />
-      </mesh>
+      )}
+      <PlacementPreview position={[shown[0], 0.04, shown[1]]} valid={shownFit.ok} machineType={machineType} />
     </group>
   );
 }
@@ -669,18 +661,6 @@ function MachineMatBox({ args, position, color, opacity }) {
   );
 }
 
-function isPlacementValid([x, , z], footprint = MACHINE_FOOTPRINTS.conveyor, machineType = 'conveyor') {
-  const inZone = PLACEMENT_ZONES.some((zone) =>
-    zone.accepts.includes(machineType) &&
-    Math.abs(x - zone.x) <= (zone.w - footprint.w) / 2 &&
-    Math.abs(z - zone.z) <= (zone.d - footprint.d) / 2
-  );
-  if (!inZone) return false;
-  return !OCCUPIED_RECTS.some((rect) =>
-    Math.abs(x - rect.x) < (rect.w + footprint.w) / 2 && Math.abs(z - rect.z) < (rect.d + footprint.d) / 2
-  );
-}
-
 function FactoryLighting() {
   return (
     <>
@@ -702,7 +682,7 @@ function FactoryLighting() {
   );
 }
 
-function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onSelectMachine, statuses }) {
+function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onSelectMachine, statuses, onPlacementStatus }) {
   const activeSelection = showNewMachine ? null : selected;
   return (
     <>
@@ -733,6 +713,7 @@ function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onS
         <ProductionLane
           key={lane.id}
           lane={lane}
+          interactive={!showNewMachine}
           selectedId={activeSelection?.id}
           statuses={statuses}
           onSelect={(selection) => {
@@ -742,7 +723,7 @@ function FactoryWorld({ activePreset, selected, setSelected, showNewMachine, onS
         />
       ))}
 
-      <PlacementSystem active={showNewMachine} />
+      <PlacementSystem active={showNewMachine} onStatus={onPlacementStatus} />
       <CameraController presetKey={activePreset} focus={activeSelection} />
     </>
   );
@@ -774,6 +755,7 @@ function LoadingFallback() {
 export default function FactoryScene({ mId = 'overall', showNewMachine = false, onSelectMachine, statuses }) {
   const [activePreset, setActivePreset] = useState('factory');
   const [selected, setSelected] = useState(null);
+  const [placement, setPlacement] = useState(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -824,6 +806,7 @@ export default function FactoryScene({ mId = 'overall', showNewMachine = false, 
             showNewMachine={showNewMachine}
             onSelectMachine={onSelectMachine}
             statuses={statuses}
+            onPlacementStatus={setPlacement}
           />
         </Suspense>
       </Canvas>
@@ -833,10 +816,19 @@ export default function FactoryScene({ mId = 'overall', showNewMachine = false, 
           <PlacementLegend>
             <PlacementLegendTitle>{getMachineLabel(showNewMachine)} Placement</PlacementLegendTitle>
             <PlacementLegendBody>
-              Green machine means the footprint fits the correct bay. Red grid means no safe clearance or wrong zone.
+              Move over the floor: green means the whole footprint fits with {CLEARANCE_LABEL} clearance from existing
+              equipment, red means it overlaps equipment or leaves the floor. Click a green spot to place it.
             </PlacementLegendBody>
+            {placement?.machineType === showNewMachine && (
+              <PlacementLegendBody style={{ color: placement.placed ? '#15803d' : placement.reason === 'fits' ? '#15803d' : '#b91c1c', fontWeight: 700 }}>
+                {placement.placed
+                  ? `Placed at x ${placement.placed[0].toFixed(2)} m, z ${placement.placed[1].toFixed(2)} m. Click elsewhere to move it.`
+                  : placement.reason === 'fits' ? 'Fits here: click to place.'
+                    : placement.reason === 'outside' ? 'Outside the factory floor.' : 'Overlaps existing equipment.'}
+              </PlacementLegendBody>
+            )}
           </PlacementLegend>
-          <PlacementModePill>Placed preview · single machine</PlacementModePill>
+          <PlacementModePill>{placement?.placed ? 'Placed · single machine (simulation)' : 'Placement preview · single machine (simulation)'}</PlacementModePill>
         </>
       )}
 
