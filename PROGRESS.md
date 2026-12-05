@@ -1,5 +1,41 @@
 # SurpRice improvement progress
 
+## Free-floor placement and real bearing data in production (5 Dec 2026)
+
+### Machine placement (`d26d276`)
+
+- Cause: placement accepted only three fixed bays with type restrictions and ±0.2 m offsets, so visibly free floor
+  was rejected. A first fix using whole-mesh bounding boxes still over-blocked, because many meshes in the factory
+  model are merged groups (up to 7.7 × 3.6 m boxes) covering the aisles.
+- Now: obstacles are the floor footprints of every triangle above 8 cm in the model (370k triangles, ~150 ms once),
+  for all three lines, grown by 20 cm clearance on a 0.25 m grid. The floor is the scene plane plus each line's model
+  floor (x up to 16.9 m). Any machine type fits wherever its whole footprint is on the floor and clear.
+- Production check (Vercel `d26d276`), all four types by real mouse: placed on open floor (husker x 5.25/z 5.25,
+  milling 3.75/5.50, conveyor 4.75/5.50, palletizer 4.25/5.00); clicks on equipment did not move or place the machine;
+  a click past the floor edge was refused (husker; the canvas sweep showed the off-floor state for the others); the
+  route never changed. Valid centres per type: palletizer ~1.8k, conveyor ~2.4k, husker ~2.7k, milling ~3.1k.
+
+### Real bearing data (`6c19a3e`, `8c64ee3`)
+
+- Licence: the authors' repository makes XJTU-SY publicly available with a citation request; Zenodo record 24373802
+  (creator Biao Wang, 19 Nov 2026) publishes it under CC BY 4.0, which permits redistribution with attribution. Only
+  the uploader's name, not identity, could be checked. Raw recordings remain uncommitted.
+- Attribution stored with the asset and shown on the page: providers, paper citation, CC BY 4.0 link, dataset source,
+  and "per-recording features; raw waveforms are not stored".
+- Reads: records are immutable and strictly ordered, so a per-process cache keyed by the asset's `last_sequence`
+  replaces re-reading the whole history on each ingest (~10.6k reads for 145 recordings before) and each page view
+  (~145 before). Duplicate imports: a second asset from an already imported source folder is rejected; re-sent
+  sequences were already rejected, so an interrupted replay resumes safely.
+- Import: XJTU-SY Bearing1_3 recordings 1–145 replayed into production asset `xjtu-bearing1-3` with the Render ingest
+  key, entered at a hidden terminal prompt by the owner and held only in that process. All 145 accepted.
+- Production result, identical to the emulator run: 145 consecutive records, provisional vibration warning since
+  test-minute 134 (HI ≥ 4.0 for 3 recordings), persistence 1.0, HI 5.22, inspection recommended (`dueSoon`); lifetime
+  baseline 0 test-minutes marked unreliable. The Real Bearing Data page shows the evidence, HI/RMS/kurtosis charts
+  with the threshold and warning marker, the baseline, sensors, attribution and the guest-sandbox inspection form;
+  no console errors. API detail and list answer in ~0.2 s.
+- Not verified: Firestore read counts in the Firebase console (owner sign-in); the duplicate-registration refusal
+  against production (covered by tests; needs the ingest key). No inspections or other shared records were created.
+
 ## Batch 6B-Fix — Production Reliability and Database Optimisation (complete; production verified 5 Dec 2026)
 
 ### Root cause (confirmed)
