@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -92,6 +93,28 @@ def _asset_ref(asset_id: str):
     return db().collection("bearing_assets").document(asset_id)
 
 
+# Per-process cache of each asset's records and latest prediction. Records are immutable once written and arrive
+# strictly in order, so the asset's ``last_sequence`` (one document read) tells whether the cache is current; a hit
+# avoids re-reading every record on each ingest and page view. Without it a 145-recording replay costs ~10.6k reads
+# and each page view ~145.
+_CACHE_LOCK = threading.Lock()
+_RECORDS_CACHE: dict[str, tuple[int, list[dict]]] = {}
+_PREDICTION_CACHE: dict[str, tuple[int, dict]] = {}
+
+
+def clear_cache(asset_id: str | None = None) -> None:
+    with _CACHE_LOCK:
+        for cache in (_RECORDS_CACHE, _PREDICTION_CACHE):
+            if asset_id is None:
+                cache.clear()
+            else:
+                cache.pop(asset_id, None)
+
+
+def _source_folder(source: dict | None) -> str | None:
+    return (source or {}).get("folder") or None
+
+
 def register_asset(asset_id: str, payload: dict) -> dict:
     condition = payload.get("condition")
     if condition not in bearing.OPERATING_CONDITIONS:
@@ -101,6 +124,12 @@ def register_asset(asset_id: str, payload: dict) -> dict:
         raise ValueError(f"dataSource must be one of {sorted(DATA_SOURCES)}")
     if read_doc(_asset_ref(asset_id)).exists:
         raise ValueError(f"bearing asset '{asset_id}' already exists")
+    folder = _source_folder(payload.get("sourceDataset"))
+    if folder:  # the same recordings must not be imported twice under another asset id
+        for row in docs_to_dicts(read_stream(db().collection("bearing_assets"))):
+            if _source_folder(row.get("source_dataset")) == folder:
+                raise ValueError(f"recordings from '{folder}' are already imported as bearing asset '{row['id']}'")
+    clear_cache(asset_id)
     doc = {
         "name": payload.get("name") or asset_id,
         "bearing_type": "LDK UER204 deep-groove ball bearing",
@@ -120,9 +149,18 @@ def register_asset(asset_id: str, payload: dict) -> dict:
     return asset_summary(asset_id)
 
 
-def _records(asset_id: str) -> list[dict]:
-    snapshots = read_stream(_asset_ref(asset_id).collection("records").order_by("sequence"))
-    return docs_to_dicts(snapshots)
+def _records(asset_id: str, last_sequence: int | None = None) -> list[dict]:
+    """All records in order. With ``last_sequence`` from the asset document, served from cache when current."""
+    if last_sequence is not None:
+        with _CACHE_LOCK:
+            cached = _RECORDS_CACHE.get(asset_id)
+        if cached and cached[0] == last_sequence:
+            return list(cached[1])
+    rows = docs_to_dicts(read_stream(_asset_ref(asset_id).collection("records").order_by("sequence")))
+    if last_sequence is not None and len(rows) == last_sequence and (not rows or rows[-1].get("sequence") == last_sequence):
+        with _CACHE_LOCK:
+            _RECORDS_CACHE[asset_id] = (last_sequence, rows)
+    return list(rows)
 
 
 def ingest(asset_id: str, sequence: int, horizontal, vertical, sampling_rate_hz, unit, source_file: str | None = None,
@@ -137,16 +175,21 @@ def ingest(asset_id: str, sequence: int, horizontal, vertical, sampling_rate_hz,
     if sequence != expected:
         raise bearing.IncompatibleMeasurement(
             f"recordings must arrive in order: expected sequence {expected}, got {sequence}")
+    previous = _records(asset_id, expected - 1)
     features = bearing.record_features(measurement)
     record = {**features, "source_file": source_file, "raw_sha256": raw_sha256 or _signal_sha(measurement),
               "ingested_at": utc_now()}
-    write_set(_asset_ref(asset_id).collection("records").document(f"{sequence:06d}"), record)
+    record_id = f"{sequence:06d}"
+    write_set(_asset_ref(asset_id).collection("records").document(record_id), record)
     write_update(_asset_ref(asset_id), {"last_sequence": sequence, "updated_at": utc_now()})
-    history = _records(asset_id)
+    history = previous + [{"id": record_id, **record}]
     prediction = bearing.predict(load_model(), history, asset["condition"])
     prediction["ts"] = utc_now()
     prediction["sequence"] = sequence
-    write_set(_asset_ref(asset_id).collection("predictions").document(f"{sequence:06d}"), prediction)
+    write_set(_asset_ref(asset_id).collection("predictions").document(record_id), prediction)
+    with _CACHE_LOCK:
+        _RECORDS_CACHE[asset_id] = (sequence, history)
+        _PREDICTION_CACHE[asset_id] = (sequence, {"id": record_id, **prediction})
     return {"sequence": sequence, "elapsedMinutes": features["elapsedMinutes"], "prediction": prediction}
 
 
@@ -154,10 +197,19 @@ def _signal_sha(measurement: bearing.Measurement) -> str:
     return hashlib.sha256(measurement.horizontal.tobytes() + measurement.vertical.tobytes()).hexdigest()
 
 
-def latest_prediction(asset_id: str) -> dict | None:
+def latest_prediction(asset_id: str, last_sequence: int | None = None) -> dict | None:
+    if last_sequence is not None:
+        with _CACHE_LOCK:
+            cached = _PREDICTION_CACHE.get(asset_id)
+        if cached and cached[0] == last_sequence:
+            return dict(cached[1])
     snapshots = read_stream(_asset_ref(asset_id).collection("predictions").order_by(
         "sequence", direction=Query.DESCENDING).limit(1))
-    return docs_to_dicts(snapshots)[0] if snapshots else None
+    latest = docs_to_dicts(snapshots)[0] if snapshots else None
+    if latest and last_sequence is not None and latest.get("sequence") == last_sequence:
+        with _CACHE_LOCK:
+            _PREDICTION_CACHE[asset_id] = (last_sequence, latest)
+    return latest
 
 
 def asset_actions(asset_id: str, viewer_uid: str | None = None) -> list[dict]:
@@ -172,8 +224,9 @@ def asset_summary(asset_id: str, include_history: bool = False, viewer_uid: str 
         raise KeyError(asset_id)
     asset = doc_to_dict(snapshot)
     model = load_model()
-    prediction = latest_prediction(asset_id) or bearing.predict(model, [], asset["condition"])
-    records = _records(asset_id)
+    last_sequence = int(asset["last_sequence"])
+    prediction = latest_prediction(asset_id, last_sequence) or bearing.predict(model, [], asset["condition"])
+    records = _records(asset_id, last_sequence)
     evidence = degradation_evidence(records)
     supported = bool(model and asset["condition"] in model["conditions"])
     summary = {

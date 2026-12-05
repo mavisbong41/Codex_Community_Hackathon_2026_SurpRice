@@ -202,6 +202,41 @@ class BearingApiTests(unittest.TestCase):
             action = main.schedule_bearing_inspection("b1", main.BearingInspectionIn(scheduledFor="2026-12-10", operatorConfirmed=True), actor=TEST_ACTOR)
             self.assertEqual(action["trigger"], "manual")
 
+    def test_cached_records_avoid_rereading_history_and_match_firestore(self):
+        streamed = []
+        original = bearing_repository.read_stream
+
+        def counting(query):
+            rows = original(query)
+            streamed.append(len(rows))
+            return rows
+
+        with patch.object(bearing_repository, "read_stream", side_effect=counting):
+            for sequence in range(1, 13):
+                main.ingest_bearing_measurement("b1", measurement(sequence), actor=TEST_ACTOR)
+            # Only the very first ingest reads the (empty) record history; later ones extend the cache.
+            self.assertEqual(sum(streamed), 0)
+            streamed.clear()
+            cached = main.bearing_asset("b1")
+            self.assertEqual(sum(streamed), 0)  # records and prediction from cache; no maintenance actions yet
+        bearing_repository.clear_cache()
+        fresh = main.bearing_asset("b1")
+        for key in ("records", "prediction", "degradationEvidence", "recommendation", "history"):
+            self.assertEqual(cached[key], fresh[key], key)
+
+    def test_same_source_recordings_cannot_be_imported_twice(self):
+        source = {"name": "XJTU-SY bearing datasets", "bearing": "Bearing1_3", "folder": "35Hz12kN/Bearing1_3"}
+        main.register_bearing_asset("x1", main.BearingAssetIn(condition=1, sourceDataset=source), actor=TEST_ACTOR)
+        detail = self.expect(422, partial(main.register_bearing_asset, actor=TEST_ACTOR), "x2",
+                             main.BearingAssetIn(condition=1, sourceDataset=source))
+        self.assertIn("already imported as bearing asset 'x1'", detail)
+        other = {**source, "bearing": "Bearing1_4", "folder": "35Hz12kN/Bearing1_4"}
+        main.register_bearing_asset("x3", main.BearingAssetIn(condition=1, sourceDataset=other), actor=TEST_ACTOR)
+        # Re-sending a recording that is already stored is rejected, so a resumed replay cannot duplicate it.
+        main.ingest_bearing_measurement("x1", measurement(1), actor=TEST_ACTOR)
+        self.assertIn("expected sequence 2", self.expect(
+            422, partial(main.ingest_bearing_measurement, actor=TEST_ACTOR), "x1", measurement(1)))
+
 
 if __name__ == "__main__":
     unittest.main()
