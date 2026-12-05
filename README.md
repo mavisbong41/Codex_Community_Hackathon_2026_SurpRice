@@ -6,7 +6,7 @@
 
 <p><strong>Team:</strong> Bong Zi Shan</p>
 
-<p><a href="https://surprice-tau.vercel.app">🌐 Dashboard</a> · <a href="https://surprice-api-cn17.onrender.com">⚙️ Backend API</a> · <a href="https://surprice-api-cn17.onrender.com/docs">📘 API Docs</a> · <a href="https://htmlpreview.github.io/?https://github.com/mavisbong41/Codex_Community_Hackathon_2026_SurpRice/blob/main/presentation/surprice-presentation.html">🖥️ HTML Presentation</a></p>
+<p><a href="https://surprice-tau.vercel.app">🌐 Dashboard</a> · <a href="https://surprice-api-cn17.onrender.com">⚙️ Backend API</a> · <a href="https://surprice-api-cn17.onrender.com/docs">📘 API Docs</a> · <a href="https://htmlpreview.github.io/?https://github.com/mavisbong41/SurpRice/blob/main/presentation/surprice-presentation.html">🖥️ HTML Presentation</a></p>
 
 <p><strong>Demo access:</strong> on the sign-in page, choose <code>Continue as guest</code>. No account needed; guest actions stay in a private sandbox.</p>
 
